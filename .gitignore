@@ -4,3 +4,4 @@ __pycache__/
 data/basemap.gpkg
 data/tiles/
 data/gazetteer/
+data/osm/
