@@ -77,6 +77,7 @@ def main():
     c.add_argument("--width", type=float, default=12)
     c.add_argument("--dpi", type=int, default=250)
     c.add_argument("-o", "--out", help="output file (single island only)")
+    c.add_argument("--no-labels", action="store_true", help="omit place names")
     a = p.parse_args()
     OUT.mkdir(exist_ok=True)
     if a.cmd == "chart":
@@ -86,7 +87,7 @@ def main():
             out = a.out if a.out and len(names) == 1 else OUT / f"chart-{n}.png"
             sheet = (SERIES.index(n) + 1, len(SERIES)) if n in SERIES and not a.bbox else None
             print(chart(n, out, palette=a.palette, sheet=sheet, width=a.width, dpi=a.dpi,
-                        bbox=tuple(a.bbox) if a.bbox else None))
+                        bbox=tuple(a.bbox) if a.bbox else None, labels=not a.no_labels))
         return
     if a.cmd in ("extract", "swatch", "list"):
         from .palette import extract_palette, save_palette, swatch, load_palette, list_palettes  # noqa: F401

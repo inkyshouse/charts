@@ -90,7 +90,7 @@ def _frange(lo, hi, step_min):
 
 # ---------------------------------------------------------------- the sheet
 def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, bbox=None,
-          title=None, subtitle=None):
+          title=None, subtitle=None, labels=True):
     pal = load_palette(palette)
     rel = {**DEFAULT_RELIEF, **pal.get("relief", {})}
     font = pal.get("effects", {}).get("font", "Liberation Serif")
@@ -119,7 +119,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     mw = width - L - Rm
     mh = mw * (ymax - ymin) / (xmax - xmin)
     H = mh + T + B
-    fig = plt.figure(figsize=(width, H), facecolor=paper)
+    fig = plt.figure(figsize=(width, H), facecolor=paper, dpi=dpi)
     ax = fig.add_axes([L / width, B / H, mw / width, mh / H])
     ax.set_axis_off()
     ax.imshow(rgb, extent=ext, origin="upper", interpolation="bilinear", zorder=0)
@@ -189,6 +189,20 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     rcy = ymin + rfy * (ymax - ymin)
     _rose(ax, rcx, rcy, rose_r_in * per_in, rel["rose_color"], ink, paper, font)
 
+    # ---- place names
+    label_boxes, peaks_xy, missing = [], [], []
+    if labels:
+        from matplotlib.transforms import Bbox
+        from .places import draw_places, resolve
+        places, missing = resolve(name, bbox)
+        rr = (rose_r_in + 0.12) * per_in
+        (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr * 1.25)])
+        label_boxes, peaks_xy = draw_places(
+            fig, ax, places, land, ext, merc, [Bbox([[a0, b0], [a1, b1]])], font, ink, paper,
+            rel.get("label_water", "#3d6a80"), rel.get("label_ice", "#5f8496"))
+        if missing:
+            print(f"  {name}: not found in GeoNames: {', '.join(missing)}")
+
     # ---- soundings: sparse sampled depths, away from the coast and the rose
     dist = distance_transform_edt(~land)              # pixels to nearest land
     px_per_in = w / mw
@@ -208,6 +222,10 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
             d = -elev[r, c]
             if d < 2:
                 continue
+            if label_boxes:
+                px, py = ax.transData.transform((x, y))
+                if any(b.x0 - 6 < px < b.x1 + 6 and b.y0 - 4 < py < b.y1 + 4 for b in label_boxes):
+                    continue
             ax.text(x, y, f"{d:.0f}", fontsize=4.6, color=rel["sounding_color"], style="italic",
                     ha="center", va="center", family=font, alpha=0.9, zorder=2.5)
 
@@ -216,9 +234,10 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     mh_, mw_ = int(0.05 * h), int(0.05 * w)
     inner[mh_:h - mh_, mw_:w - mw_] = elev[mh_:h - mh_, mw_:w - mw_]
     r, c = np.unravel_index(np.argmax(inner), elev.shape)
-    ax.plot(X[c], Y[r], marker="^", ms=4, color=ink, zorder=6)
-    ax.text(X[c] + 0.06 * per_in, Y[r], f"{elev[r, c]:.0f}", fontsize=6.5, color=ink, family=font,
-            va="center", zorder=6, path_effects=[pe.withStroke(linewidth=1.6, foreground=paper, alpha=0.8)])
+    if not labels:   # labelled sheets mark named peaks (GeoNames heights) instead
+        ax.plot(X[c], Y[r], marker="^", ms=4, color=ink, zorder=6)
+        ax.text(X[c] + 0.06 * per_in, Y[r], f"{elev[r, c]:.0f}", fontsize=6.5, color=ink, family=font,
+                va="center", zorder=6, path_effects=[pe.withStroke(linewidth=1.6, foreground=paper, alpha=0.8)])
 
     # ---- chart border with degree/minute bars
     _border(ax, bbox, (xmin, xmax, ymin, ymax), per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat)
@@ -236,14 +255,18 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
                  color=ink, ha="right", va="center", style="italic")
 
     # ---- legend strip
-    _legend(fig, width, H, L, rel, ink, paper, font)
+    _legend(fig, width, H, L, rel, ink, paper, font, labels)
     _scale(fig, width, H, Rm, per_in, lat_c, ink, paper, font)
     fig.text(L / width, 0.32 / H,
              f"Mercator projection, WGS 84; scale true at {abs(lat_c):.0f}°{'N' if lat_c >= 0 else 'S'}. "
              f"Heights and depths in metres. Contours every {step} m (index {idx} m). "
              "Soundings are sampled from gridded bathymetry: not for navigation.",
              fontsize=6.5, family=font, color=ink, alpha=0.8)
-    fig.text(L / width, 0.17 / H, ATTRIBUTION + f" (zoom {zoom}).", fontsize=6.5, family=font,
+    credit = ATTRIBUTION + f" (zoom {zoom})."
+    if labels:
+        from .places import ATTRIBUTION as PLACE_ATTR
+        credit += "  " + PLACE_ATTR + "."
+    fig.text(L / width, 0.17 / H, credit, fontsize=6.5, family=font,
              color=ink, alpha=0.8)
 
     grain = pal.get("effects", {}).get("grain", 0)
@@ -333,7 +356,7 @@ def _border(ax, bbox, ext, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, 
                     ha="center", va="bottom", **lab)
 
 
-def _legend(fig, W, H, L, rel, ink, paper, font):
+def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
     ticks = rel["legend_ticks"]
     x0, y0, bw, bh = L / W, 1.2 / H, 4.2 / W, 0.14 / H
     lax = fig.add_axes([x0, y0, bw, bh])
@@ -371,7 +394,8 @@ def _legend(fig, W, H, L, rel, ink, paper, font):
     fig.text(lx + 0.45 / W, yy, "Sounding (sampled depth, m)", fontsize=6.5, family=font, color=ink, va="center")
     yy = (1.5 - 4 * 0.2) / H
     fig.text(lx + 0.17 / W, yy, "▲", fontsize=6, color=ink, ha="center", va="center")
-    fig.text(lx + 0.45 / W, yy, "Highest point of the elevation grid (m)", fontsize=6.5, family=font,
+    fig.text(lx + 0.45 / W, yy, "Peak, height in metres" if labels else "Highest point of the elevation grid (m)",
+             fontsize=6.5, family=font,
              color=ink, va="center")
 
 

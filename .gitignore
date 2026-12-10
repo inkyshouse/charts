@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 data/basemap.gpkg
 data/tiles/
+data/gazetteer/

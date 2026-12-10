@@ -116,6 +116,16 @@ intervals and legend. Each sheet has:
 - a chart border barred in degrees and minutes, a magenta compass rose placed in open
   water, and nautical-mile and kilometre scale bars (true at the sheet's central latitude)
 
+Place names: `places/<sheet>.json` lists which features to name (towns, water, capes,
+regions, peaks, ice, islands, lakes, plus sea names with an approximate position). GeoNames
+(CC BY 4.0, cached in `data/gazetteer/`) supplies each feature's location, type, population
+and height. Edit the lists freely: an entry can be a name, `[name, label]`, or
+`{"name": ..., "near": [lon, lat]}` to pick between same-named features. Labels follow
+chart conventions (italic blue water, letterspaced regions and ice caps, upright towns
+with dots sized by population, peaks with GeoNames heights). They are placed by priority
+and dropped when they would collide. `--no-labels` gives a plain sheet. Names GeoNames
+can't find are printed when the chart renders.
+
 Elevation comes from the AWS Terrain Tiles (Terrarium PNGs; SRTM, GMTED2010, ETOPO1 and
 national DEMs), cached in `data/tiles/`. `mapkit/relief.py` repairs their known faults:
 zoom 11+ has no depths (capped at 10), seam rows and spikes are median-filtered, and
