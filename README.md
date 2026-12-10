@@ -138,6 +138,21 @@ national DEMs), cached in `data/tiles/`. `mapkit/relief.py` repairs their known 
 zoom 11+ has no depths (capped at 10), seam rows and spikes are median-filtered, and
 patches stored as 0 m or 1 m over open water are refilled from a coarser zoom.
 
+### Print-ready sheets
+
+```bash
+python -m mapkit print                         # whole series, 20x20 in, PDF + 300 dpi PNG -> out/print/
+python -m mapkit print iceland --size 50x70cm --formats pdf tif
+```
+
+Sizes: `20x20in` (default), `24x24in`, `16x16in`, `50x50cm`, `18x24in`, `24x36in`, `16x20in`,
+`50x70cm`, `A3`, `A2`, `A1`, or any `WxH` in `in`/`cm`/`mm` (non-square pages are landscape).
+The sheet is laid out at 12 in wide and scaled up to the page, so type and line weights grow
+with it, and the map frame takes whatever shape the page leaves. The PDF is true size:
+text, contours, roads and borders are vectors, with TrueType fonts embedded, and only the
+relief is an image at the print resolution. The PNG/TIFF carries 300 dpi metadata. For
+print, elevation is fetched at higher zoom (up to 10; 11 gives beaded coastlines).
+
 ## Palettes (`palettes/*.json`)
 
 Colour roles: `background`, `water`, `land`, `border`, `coast`, `graticule`, `text`,

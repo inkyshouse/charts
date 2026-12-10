@@ -8,9 +8,11 @@ same tints, contour intervals and legend, so sheets can be compared directly.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+matplotlib.rcParams["pdf.fonttype"] = 42      # TrueType in PDFs (print RIPs dislike Type 3)
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import patheffects as pe
@@ -89,17 +91,50 @@ def _frange(lo, hi, step_min):
 
 
 # ---------------------------------------------------------------- the sheet
-def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, bbox=None,
-          title=None, subtitle=None, labels=True, roads_on=True):
+PAGE_SIZES = {              # name -> (width, height) in inches
+    "20x20in": (20, 20), "24x24in": (24, 24), "16x16in": (16, 16), "50x50cm": (50 / 2.54, 50 / 2.54),
+    "18x24in": (24, 18), "24x36in": (36, 24), "16x20in": (20, 16), "50x70cm": (70 / 2.54, 50 / 2.54),
+    "A2": (594 / 25.4, 420 / 25.4), "A1": (841 / 25.4, 594 / 25.4), "A3": (420 / 25.4, 297 / 25.4),
+}
+DESIGN_W = 12.0             # the sheet is laid out at this width, then scaled to the page
+MARGINS = (0.85, 0.85, 1.35, 2.0)   # left, right, top, bottom (design inches)
+
+
+def page_size(spec):
+    """'20x20in', '50x70cm', 'A2', '18x24in' ... -> (width, height) inches, landscape for non-square."""
+    if spec in PAGE_SIZES:
+        return PAGE_SIZES[spec]
+    import re
+    m = re.fullmatch(r"([\d.]+)x([\d.]+)(in|cm|mm)", spec)
+    if not m:
+        raise ValueError(f"page size {spec!r}: use e.g. 20x20in, 50x70cm or one of {', '.join(PAGE_SIZES)}")
+    f = {"in": 1, "cm": 1 / 2.54, "mm": 1 / 25.4}[m.group(3)]
+    a, b = float(m.group(1)) * f, float(m.group(2)) * f
+    return max(a, b), min(a, b)
+
+
+def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=250, bbox=None,
+          title=None, subtitle=None, labels=True, roads_on=True, page=None, dem_px=3200, formats=None):
+    """Render one sheet. With page=(w, h) inches the layout is fitted to that page shape and
+    exported at true size: `formats` from {'pdf', 'png', 'tif'}, `dpi` = print resolution."""
     pal = load_palette(palette)
     rel = {**DEFAULT_RELIEF, **pal.get("relief", {})}
     font = pal.get("effects", {}).get("font", "Liberation Serif")
     ink, paper = pal["text"], pal["background"]
     t, sub, box0 = ISLANDS.get(name, (name.title(), "", None))
     title, subtitle = title or t, subtitle if subtitle is not None else sub
-    bbox = fit_aspect(bbox or box0)
+    L, Rm, T, B = MARGINS
+    H_page = None
+    if page:
+        width = DESIGN_W
+        H_page = DESIGN_W * page[1] / page[0]
+        bbox = fit_aspect(bbox or box0, (H_page - T - B) / (width - L - Rm))
+    else:
+        bbox = fit_aspect(bbox or box0)
 
-    elev, ext, zoom = dem_filled(bbox, target_px=3200)
+    elev, ext, zoom = dem_filled(bbox, target_px=dem_px, max_tiles=1200)
+    elev = elev.astype(np.float32)
+    sig = max(1.0, elev.shape[1] / 3000)      # keep smoothing constant in map terms
     xmin, xmax, ymin, ymax = ext
     land = elev > 0
     lat_c = (bbox[1] + bbox[3]) / 2
@@ -108,17 +143,18 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     rgb = np.where(land[..., None], _ramp(elev, rel["land_stops"]), _ramp(elev, rel["sea_stops"]))
     flat = math.sin(math.radians(45))
     hs_l = hillshade(elev, ext, z_factor=rel["z_land"]) / flat
-    hs_s = hillshade(gaussian_filter(elev, 1.5), ext, z_factor=rel["z_sea"]) / flat
+    hs_s = hillshade(gaussian_filter(elev, 1.5 * sig), ext, z_factor=rel["z_sea"]) / flat
     k = np.where(land, rel["hillshade_land"], rel["hillshade_sea"])
     m = np.where(land, hs_l, hs_s)
     shade = 1 + k * (np.clip(m, 0, 1.25) - 1)
-    rgb = np.clip(rgb * shade[..., None], 0, 1)
+    rgb = np.clip(rgb * shade[..., None], 0, 1).astype(np.float32)
+    del hs_l, hs_s, k, m, shade
 
     # ---- page layout (inches)
-    L, Rm, T, B = 0.85, 0.85, 1.35, 2.0
     mw = width - L - Rm
     mh = mw * (ymax - ymin) / (xmax - xmin)
-    H = mh + T + B
+    H = H_page or mh + T + B
+    B = H - T - mh                               # any rounding slack goes to the bottom margin
     fig = plt.figure(figsize=(width, H), facecolor=paper, dpi=dpi)
     ax = fig.add_axes([L / width, B / H, mw / width, mh / H])
     ax.set_axis_off()
@@ -131,7 +167,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     h, w = elev.shape
     X = np.linspace(xmin, xmax, w)
     Y = np.linspace(ymax, ymin, h)
-    sm = gaussian_filter(elev, 1.2)
+    sm = gaussian_filter(elev, 1.2 * sig)
     step, idx = rel["contour_step"], rel["contour_index"]
     top = float(sm.max())
     lv = np.arange(step, top + step, step)
@@ -154,7 +190,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
             tx.set_style("italic")
             tx.set_color(rel["depth_color"])
     # coastline
-    ax.contour(X, Y, gaussian_filter(elev, 0.6), levels=[0.5], colors=pal["coast"],
+    ax.contour(X, Y, gaussian_filter(elev, 0.6 * sig), levels=[0.5], colors=pal["coast"],
                linewidths=pal.get("effects", {}).get("coast_width", 0.8), zorder=4)
 
     # ---- graticule inside the map
@@ -282,8 +318,13 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     if grain:
         from .render import _add_grain
         _add_grain(fig, grain)
-    fig.savefig(out_path, dpi=dpi, facecolor=paper)
+    if not page:
+        fig.savefig(out_path, dpi=dpi, facecolor=paper)
+        plt.close(fig)
+        return out_path
+    outs = _export(fig, Path(out_path), page, dpi, formats or ["pdf", "png"], paper)
     plt.close(fig)
+    return ", ".join(str(o) for o in outs)
     return out_path
 
 
@@ -465,3 +506,36 @@ def _scale(fig, W, H, Rm, per_in, lat_c, ink, paper, font):
             fig.text(x0 + (x1 - x0) * i / segs, y - 0.04 / H, f"{v:g}", fontsize=6, family=font, color=ink,
                      ha="center", va="top")
         fig.text(x0, y + bh + 0.05 / H, label, fontsize=6.5, family=font, color=ink, style="italic")
+
+
+def _export(fig, out, page, dpi, formats, paper):
+    """Write the sheet at true page size: vector PDF (scaled from the design size) and/or rasters."""
+    s = page[0] / DESIGN_W
+    outs = []
+    for fmt in formats:
+        f = out.with_suffix("." + fmt)
+        if fmt == "pdf":
+            tmp = f.with_suffix(".design.pdf")
+            fig.savefig(tmp, dpi=dpi * s, facecolor=paper)
+            from pypdf import PdfReader, PdfWriter
+            r, w = PdfReader(tmp), PdfWriter()
+            pg = r.pages[0]
+            pg.scale_by(s)
+            w.add_page(pg)
+            w.add_metadata({"/Title": out.stem})
+            with open(f, "wb") as fh:
+                w.write(fh)
+            tmp.unlink()
+        else:
+            tmp = f.with_suffix(".tmp.png")
+            fig.savefig(tmp, dpi=dpi * s, facecolor=paper)
+            from PIL import Image
+            Image.MAX_IMAGE_PIXELS = None
+            im = Image.open(tmp).convert("RGB")
+            if fmt in ("tif", "tiff"):
+                im.save(f, dpi=(dpi, dpi), compression="tiff_lzw")
+            else:
+                im.save(f, dpi=(dpi, dpi), optimize=False)
+            tmp.unlink()
+        outs.append(f)
+    return outs

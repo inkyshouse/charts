@@ -50,27 +50,30 @@ def _fetch(z, x, y):
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
 
-MAX_ZOOM = 10   # zoom 11+ has no bathymetry (sea reads 0 m) and seam artefacts
+MAX_ZOOM = 10   # zoom 11+ has no bathymetry (sea reads 0 m), seam artefacts and beaded coasts
 
 
-def pick_zoom(bbox, target_px=2600, max_tiles=260):
+def pick_zoom(bbox, target_px=2600, max_tiles=260, max_zoom=MAX_ZOOM):
     lon0, lat0, lon1, lat1 = bbox
-    for z in range(4, MAX_ZOOM + 1):
+    for z in range(4, max_zoom + 1):
         x0, y0 = _tile_xy(lon0, lat1, z)
         x1, y1 = _tile_xy(lon1, lat0, z)
-        if (x1 - x0) * 256 >= target_px:
+        width = (x1 - x0) * 256
+        if width >= target_px:
+            if width / 2 >= 0.75 * target_px:      # one level down is close enough: half the pixels x4
+                return z - 1
             n = (int(x1) - int(x0) + 1) * (int(y1) - int(y0) + 1)
             return z if n <= max_tiles else z - 1
-    return MAX_ZOOM
+    return max_zoom
 
 
-def dem(bbox, z=None, target_px=2600):
+def dem(bbox, z=None, target_px=2600, max_tiles=260, max_zoom=MAX_ZOOM):
     """Return (elevation array, (xmin, xmax, ymin, ymax) in Web Mercator metres, zoom).
 
     Row 0 is the north edge, as for imshow(origin="upper").
     """
     lon0, lat0, lon1, lat1 = bbox
-    z = z or pick_zoom(bbox, target_px)
+    z = z or pick_zoom(bbox, target_px, max_tiles, max_zoom)
     fx0, fy0 = _tile_xy(lon0, lat1, z)
     fx1, fy1 = _tile_xy(lon1, lat0, z)
     tx0, ty0, tx1, ty1 = int(fx0), int(fy0), int(fx1), int(fy1)
@@ -111,7 +114,7 @@ def hillshade(elev, extent, azimuth=315, altitude=45, z_factor=1.0):
     ys = ymax - (np.arange(h) + 0.5) * (ymax - ymin) / h
     _, lats = inv_merc(0, ys)
     scale = np.cos(np.radians(lats))[:, None]          # Mercator scale factor per row
-    gy, gx = np.gradient(elev * z_factor)
+    gy, gx = np.gradient((elev * z_factor).astype(np.float32))
     gx = gx / (dx_merc * scale)
     gy = -gy / (dx_merc * scale)                        # rows run north -> south
     az, alt = np.radians(azimuth), np.radians(altitude)
@@ -121,7 +124,7 @@ def hillshade(elev, extent, azimuth=315, altitude=45, z_factor=1.0):
     return np.clip(shade, 0, 1)
 
 
-def dem_filled(bbox, z=None, target_px=2600, coarse_drop=3):
+def dem_filled(bbox, z=None, target_px=2600, coarse_drop=3, max_tiles=260, max_zoom=MAX_ZOOM):
     """dem() with sea gaps repaired from a coarser zoom.
 
     At high zoom some tiles come from land-only DEMs that store the sea as 0 m
@@ -131,7 +134,7 @@ def dem_filled(bbox, z=None, target_px=2600, coarse_drop=3):
     no-data fill over water deeper than 10 m, is treated as sea.
     """
     from scipy.ndimage import map_coordinates
-    hi, ext, z = dem(bbox, z, target_px)
+    hi, ext, z = dem(bbox, z, target_px, max_tiles, max_zoom)
     lo, lext, _ = dem(bbox, max(z - coarse_drop, 3))
     h, w = hi.shape
     xmin, xmax, ymin, ymax = ext
