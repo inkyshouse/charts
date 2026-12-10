@@ -194,7 +194,8 @@ The same style as the island series on a taller page, with period details (`EXTR
   Lydda main line, Jaffa - Jerusalem, Lydda - Gaza - El Arish towards Kantara, the Jezreel
   Valley line Haifa - Beisan - Samakh - Deraa, and the Haifa - Acre - Naqura line of 1942) and
   the Hejaz Railway in Transjordan and Syria, drawn station to station; positions are
-  approximate (about 1-2 km).
+  approximate (about 1-2 km), with shore points so lines follow the coast; drawn with the
+  cross-tie railway symbol.
 
 ## Palettes (`palettes/*.json`)
 

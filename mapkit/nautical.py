@@ -366,9 +366,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         for line in rail_lines(name):
             rx, ry = geo.fwd(*np.asarray(line).T)
             rails.append((rx, ry))
-            ax.plot(rx, ry, color=paper, lw=2.6, alpha=0.9, zorder=4.7, solid_joinstyle="round")
-            ax.plot(rx, ry, color=ink, lw=1.5, zorder=4.8, solid_joinstyle="round")
-            ax.plot(rx, ry, color=paper, lw=0.7, linestyle=(0, (4, 4)), zorder=4.9)
+            _rail(ax, rx, ry, per_in, ink, paper)
 
     # ---- place names
     label_boxes, peaks_xy, missing = [], [], []
@@ -659,6 +657,31 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
         x = (bb.x1 / fig.dpi + 0.3) / W
 
 
+def _rail_geometry(x, y, per_in, spacing=0.075, half=0.028):
+    """Cross-tie railway symbol: the line plus short perpendicular ties every `spacing` inches.
+    x, y in data units with `per_in` data units per inch."""
+    d = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+    if d[-1] <= 0:
+        return x, y, []
+    at = np.arange(spacing * per_in / 2, d[-1], spacing * per_in)
+    px, py = np.interp(at, d, x), np.interp(at, d, y)
+    i = np.clip(np.searchsorted(d, at) - 1, 0, len(x) - 2)
+    dx, dy = x[i + 1] - x[i], y[i + 1] - y[i]
+    n = np.hypot(dx, dy)
+    n[n == 0] = 1
+    nx, ny = -dy / n * half * per_in, dx / n * half * per_in
+    return x, y, [[(a - u, b - v), (a + u, b + v)] for a, b, u, v in zip(px, py, nx, ny)]
+
+
+def _rail(ax, x, y, per_in, ink, paper):
+    from matplotlib.collections import LineCollection
+    x, y, ties = _rail_geometry(np.asarray(x, float), np.asarray(y, float), per_in)
+    ax.plot(x, y, color=paper, lw=2.4, alpha=0.8, zorder=4.7, solid_joinstyle="round")
+    ax.add_collection(LineCollection(ties, colors=paper, linewidths=1.8, alpha=0.8, zorder=4.7))
+    ax.plot(x, y, color=ink, lw=0.8, zorder=4.8, solid_joinstyle="round")
+    ax.add_collection(LineCollection(ties, colors=ink, linewidths=0.6, zorder=4.8))
+
+
 def _population_legend(fig, W, H, L, ink, paper, font, rail=False):
     from .places import town_radius
     y, x = 1.88 / H, L / W
@@ -679,10 +702,13 @@ def _population_legend(fig, W, H, L, ink, paper, font, rail=False):
     t = fig.text(x + 0.1 / W, y, "Town outside Palestine (population not shown)", fontsize=6.5, family=font,
                  color=ink, va="center")
     if rail:
-        x = (t.get_window_extent(r_).x1 / fig.dpi + 0.45) / W
-        for c, lw, ls in ((paper, 2.6, "-"), (ink, 1.5, "-"), (paper, 0.7, (0, (4, 4)))):
-            fig.add_artist(plt.Line2D([x, x + 0.5 / W], [y, y], color=c, lw=lw, linestyle=ls,
-                                      transform=fig.transFigure))
+        x0 = t.get_window_extent(r_).x1 / fig.dpi + 0.45
+        tx, ty, segs = _rail_geometry(np.array([x0, x0 + 0.5]), np.array([1.88, 1.88]), 1.0)
+        from matplotlib.collections import LineCollection
+        fig.add_artist(plt.Line2D(tx / W, ty / H, color=ink, lw=0.8, transform=fig.transFigure))
+        fig.add_artist(LineCollection([[(a / W, b / H) for a, b in sg] for sg in segs], colors=ink,
+                                      linewidths=0.6, transform=fig.transFigure))
+        x = (x0 + 0.1) / W
         fig.text(x + 0.6 / W, y, "Railway, 1943 (Palestine Railways; Hejaz Railway in Transjordan and Syria)",
                  fontsize=6.5, family=font, color=ink, va="center")
 

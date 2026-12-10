@@ -681,8 +681,8 @@
  ],
  "rail_points": {
   "Haifa": [
-   35.005,
-   32.815
+   35.01,
+   32.812
   ],
   "Atlit": [
    34.945,
@@ -825,23 +825,23 @@
    32.62
   ],
   "Acre": [
-   35.08,
-   32.92
+   35.088,
+   32.925
   ],
   "Nahariya": [
-   35.1,
-   33.01
+   35.105,
+   33.005
   ],
   "Ras en Naqura": [
-   35.105,
+   35.113,
    33.09
   ],
   "Tyre": [
-   35.2,
-   33.27
+   35.21,
+   33.268
   ],
   "Sidon side": [
-   35.3,
+   35.281,
    33.45
   ],
   "Ghabagheb": [
@@ -895,11 +895,46 @@
   "Hejaz south": [
    36.1,
    29.62
+  ],
+  "Kishon": [
+   35.045,
+   32.797
+  ],
+  "Kiryat Motzkin": [
+   35.078,
+   32.835
+  ],
+  "Bayyada": [
+   35.163,
+   33.15
+  ],
+  "Bat Galim": [
+   34.985,
+   32.825
+  ],
+  "Carmel Cape": [
+   34.968,
+   32.815
+  ],
+  "Tirat Carmel": [
+   34.958,
+   32.765
+  ],
+  "Qasmiye": [
+   35.199,
+   33.2
+  ],
+  "Ras el Ain (Tyre)": [
+   35.214,
+   33.235
   ]
  },
  "railways": [
   [
    "Haifa",
+   "Bat Galim",
+   "Carmel Cape",
+   "Tirat Carmel",
    "Atlit",
    "Binyamina",
    "Hadera East",
@@ -947,9 +982,14 @@
   ],
   [
    "Haifa",
+   "Kishon",
+   "Kiryat Motzkin",
    "Acre",
    "Nahariya",
    "Ras en Naqura",
+   "Bayyada",
+   "Qasmiye",
+   "Ras el Ain (Tyre)",
    "Tyre",
    "Sidon side"
   ],
