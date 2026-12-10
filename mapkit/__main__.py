@@ -81,8 +81,9 @@ def main():
     c.add_argument("--no-roads", action="store_true", help="omit roads and ferry routes")
     pr = sub.add_parser("print", help="print-ready island sheets at true size (PDF + 300 dpi PNG)")
     pr.add_argument("islands", nargs="*", help="default: the whole series")
-    pr.add_argument("--size", default="20x20in",
-                    help="page: 20x20in (default), 24x24in, 50x50cm, 18x24in, 24x36in, 50x70cm, A2, A1 or WxH[in|cm|mm]")
+    pr.add_argument("--size", default=None,
+                    help="page, width x height: 20x20in (islands' default), 20x30in (Palestine's default), 24x24in, "
+                         "50x50cm, 18x24in, 24x36in, 50x70cm, A2, A1 or WxH[in|cm|mm]")
     pr.add_argument("--dpi", type=int, default=300, help="print resolution for rasters")
     pr.add_argument("--formats", nargs="+", default=["pdf", "png"], choices=["pdf", "png", "tif"])
     pr.add_argument("--palette", default="nautical")
@@ -91,14 +92,15 @@ def main():
     a = p.parse_args()
     OUT.mkdir(exist_ok=True)
     if a.cmd == "print":
-        from .nautical import SERIES, chart, page_size
-        pg = page_size(a.size)
+        from .nautical import EXTRA, SERIES, chart, page_size
         names = a.islands or SERIES
         (OUT / "print").mkdir(exist_ok=True)
         for n in names:
+            size = a.size or EXTRA.get(n, {}).get("page", "20x20in")
+            pg = page_size(size)
             sheet = (SERIES.index(n) + 1, len(SERIES)) if n in SERIES else None
-            dem_px = int(min(7000, max(3200, pg[0] * a.dpi * 0.75)))
-            print(chart(n, OUT / "print" / f"{n}-{a.size}", palette=a.palette, sheet=sheet, dpi=a.dpi,
+            dem_px = int(min(7000, max(3200, max(pg) * a.dpi * 0.75)))
+            print(chart(n, OUT / "print" / f"{n}-{size}", palette=a.palette, sheet=sheet, dpi=a.dpi,
                         page=pg, dem_px=dem_px, formats=a.formats, labels=not a.no_labels,
                         roads_on=not a.no_roads))
         return

@@ -29,10 +29,29 @@ ISLANDS = {
     "nova-scotia": ("Nova Scotia", "with Cape Breton Island", (-66.4, 43.25, -59.6, 47.15)),
     "iceland": ("Iceland", "Ísland", (-24.9, 63.1, -12.9, 66.75)),
     "kerguelen": ("Kerguelen Islands", "Îles Kerguelen", (68.55, -50.05, 70.65, -48.5)),
+    "palestine": ("Palestine", "under British Mandate, 1943", (34.15, 29.4, 35.95, 33.45)),
 }
 SERIES = ["nova-scotia", "iceland", "kerguelen"]
 # projection overrides: Iceland uses its national LCC parallels (ISN93, EPSG:3057)
 PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
+# sheets outside the island series: their own page shape, projection and period details
+EXTRA = {
+    "palestine": dict(
+        page="20x30in", roads=False, header=("HISTORICAL SHEET", "Palestine, 1943"),
+        # the Palestine Grid (1923): Cassini-Soldner on Clarke 1880, as used by the Survey of Palestine
+        crs="EPSG:28191",
+        projection="Cassini–Soldner projection on the Palestine Grid (1923), as used by the Survey of Palestine",
+        # Dead Sea at its 1943 level (about -392 m; the elevation data is from 2000, ~20 m lower);
+        # Lake Huleh, drained in the 1950s: an ellipse of its recorded size (about 5 x 4 km)
+        water=dict(lakes=[("ne", ["Sea of Galilee"], -209.0), ("level", -392.0, (35.50, 31.50)),
+                          ("ellipse", (35.617, 33.083), (5.3, 4.0), 70.0)]),
+        frontier="palestine_1943", rivers=["Jordan"],
+        frontier_label="Frontier of Palestine, 1943",
+        note=("Names and town sizes as in 1943 (populations from the 1944 estimates). Relief from modern "
+              "elevation data, with the Dead Sea at its 1943 level (−392 m) and Lake Huleh (drained in the 1950s) restored in outline. "
+              "Land below sea level is shown in the lowest tint, with dashed contours every 100 m."),
+    ),
+}
 FRAME_ASPECT = 0.82            # map height / width, shared by every sheet in the series
 NM = 1852.0
 
@@ -54,8 +73,11 @@ class Sheet:
         p = dict(lat_1=lat0 + span / 6, lat_2=lat1 - span / 6, lat_0=(lat0 + lat1) / 2, lon_0=(lon0 + lon1) / 2)
         p.update(params or {})
         self.params = p
-        self.crs = CRS.from_proj4(f"+proj=lcc +lat_1={p['lat_1']} +lat_2={p['lat_2']} +lat_0={p['lat_0']} "
-                                  f"+lon_0={p['lon_0']} +ellps=WGS84 +units=m +no_defs")
+        if "crs" in p:
+            self.crs = CRS.from_user_input(p["crs"])
+        else:
+            self.crs = CRS.from_proj4(f"+proj=lcc +lat_1={p['lat_1']} +lat_2={p['lat_2']} +lat_0={p['lat_0']} "
+                                      f"+lon_0={p['lon_0']} +ellps=WGS84 +units=m +no_defs")
         self.fwd_t = Transformer.from_crs(4326, self.crs, always_xy=True)
         self.inv_t = Transformer.from_crs(self.crs, 4326, always_xy=True)
         self.to_merc = Transformer.from_crs(self.crs, 3857, always_xy=True)
@@ -98,7 +120,8 @@ class Sheet:
         X, Y = np.meshgrid(np.linspace(x0, x1, 25), np.linspace(y0, y1, 25))
         lo, la = self.inv_t.transform(X, Y)
         f = Proj(self.crs).get_factors(lo.ravel(), la.ravel())
-        return float(np.min(f.meridional_scale)), float(np.max(f.meridional_scale))
+        k = np.r_[f.meridional_scale, f.parallel_scale]
+        return float(np.min(k)), float(np.max(k))
 
 
 def _ramp(values, stops):
@@ -141,7 +164,8 @@ def _frange(lo, hi, step_min):
 # ---------------------------------------------------------------- the sheet
 PAGE_SIZES = {              # name -> (width, height) in inches
     "20x20in": (20, 20), "24x24in": (24, 24), "16x16in": (16, 16), "50x50cm": (50 / 2.54, 50 / 2.54),
-    "18x24in": (24, 18), "24x36in": (36, 24), "16x20in": (20, 16), "50x70cm": (70 / 2.54, 50 / 2.54),
+    "18x24in": (18, 24), "24x36in": (24, 36), "16x20in": (16, 20), "50x70cm": (50 / 2.54, 70 / 2.54),
+    "20x30in": (20, 30), "24x18in": (24, 18), "36x24in": (36, 24), "20x16in": (20, 16), "70x50cm": (70 / 2.54, 50 / 2.54),
     "A2": (594 / 25.4, 420 / 25.4), "A1": (841 / 25.4, 594 / 25.4), "A3": (420 / 25.4, 297 / 25.4),
 }
 DESIGN_W = 12.0             # the sheet is laid out at this width, then scaled to the page
@@ -149,7 +173,8 @@ MARGINS = (0.85, 0.85, 1.35, 2.0)   # left, right, top, bottom (design inches)
 
 
 def page_size(spec):
-    """'20x20in', '50x70cm', 'A2', '18x24in' ... -> (width, height) inches, landscape for non-square."""
+    """'20x20in', '50x70cm', 'A2', '18x24in' ... -> (width, height) inches: W x H as written
+    (so 18x24in is portrait, 24x18in landscape); A sizes are landscape."""
     if spec in PAGE_SIZES:
         return PAGE_SIZES[spec]
     import re
@@ -158,7 +183,7 @@ def page_size(spec):
         raise ValueError(f"page size {spec!r}: use e.g. 20x20in, 50x70cm or one of {', '.join(PAGE_SIZES)}")
     f = {"in": 1, "cm": 1 / 2.54, "mm": 1 / 25.4}[m.group(3)]
     a, b = float(m.group(1)) * f, float(m.group(2)) * f
-    return max(a, b), min(a, b)
+    return a, b
 
 
 def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=250, bbox=None,
@@ -170,6 +195,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     font = pal.get("effects", {}).get("font", "Liberation Serif")
     ink, paper = pal["text"], pal["background"]
     t, sub, box0 = ISLANDS.get(name, (name.title(), "", None))
+    ex = EXTRA.get(name, {}) if not bbox else {}
     title, subtitle = title or t, subtitle if subtitle is not None else sub
     L, Rm, T, B = MARGINS
     H_page = None
@@ -177,9 +203,17 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         width = DESIGN_W
         H_page = DESIGN_W * page[1] / page[0]
         aspect = (H_page - T - B) / (width - L - Rm)
+    elif "page" in ex:
+        pw, ph = page_size(ex["page"])
+        aspect = (DESIGN_W * ph / pw - T - B) / (width - L - Rm)
     else:
         aspect = FRAME_ASPECT
-    geo = Sheet(bbox or box0, aspect, PROJ.get(name) if not bbox else None)
+    params = PROJ.get(name) if not bbox else None
+    if "crs" in ex:
+        params = {"crs": ex["crs"]}
+    geo = Sheet(bbox or box0, aspect, params)
+    if "roads" in ex:
+        roads_on = roads_on and ex["roads"]
     bbox = geo.ll                                 # lon/lat bounds of the frame, for data
     lat_c = geo.lat_c
 
@@ -191,10 +225,19 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     del elev_m
     sig = max(1.0, elev.shape[1] / 3000)      # keep smoothing constant in map terms
     xmin, xmax, ymin, ymax = ext
-    land = elev > 0
+    inland = "water" in ex
+    if inland:            # land below sea level: water comes from a mask, not the sign of the height
+        from .historic import water_mask
+        sea, lakes, lake_z = water_mask(elev, ext, geo.fwd, ex["water"])
+        land = ~(sea | lakes)
+        elev = np.where(lakes, lake_z, elev).astype(np.float32)   # flat lake surfaces
+    else:
+        land = elev > 0
+        sea, lakes = ~land, np.zeros_like(land)
 
     # ---- relief image: tints x hillshade
-    rgb = np.where(land[..., None], _ramp(elev, rel["land_stops"]), _ramp(elev, rel["sea_stops"]))
+    rgb = np.where(land[..., None], _ramp(np.maximum(elev, 0), rel["land_stops"]),
+                   _ramp(np.where(lakes, -30.0, elev), rel["sea_stops"]))
     flat = math.sin(math.radians(45))
     hs_l = hillshade_grid(elev, px, z_factor=rel["z_land"]) / flat
     hs_s = hillshade_grid(gaussian_filter(elev, 1.5 * sig), px, z_factor=rel["z_sea"]) / flat
@@ -225,27 +268,60 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     step, idx = rel["contour_step"], rel["contour_index"]
     top = float(sm.max())
     lv = np.arange(step, top + step, step)
+    if inland:
+        sm_land = np.where(land, sm, np.nan)
+        below = np.arange(-step, float(np.nanmin(sm_land)) - 1, -step)
+        if len(below):
+            ax.contour(X, Y, sm_land, levels=sorted(below), colors=rel["contour_color"], linewidths=0.3,
+                       linestyles=[(0, (3, 1.6))], alpha=0.8, zorder=3)
+        sm_c = sm_land
+    else:
+        sm_c = sm
     if len(lv):
         minor = [v for v in lv if v % idx]
         major = [v for v in lv if not v % idx]
-        ax.contour(X, Y, sm, levels=minor, colors=rel["contour_color"], linewidths=0.25, alpha=0.75, zorder=3)
+        ax.contour(X, Y, sm_c, levels=minor, colors=rel["contour_color"], linewidths=0.25, alpha=0.75, zorder=3)
         if major:
-            cs = ax.contour(X, Y, sm, levels=major, colors=rel["contour_color"], linewidths=0.6, zorder=3)
+            cs = ax.contour(X, Y, sm_c, levels=major, colors=rel["contour_color"], linewidths=0.6, zorder=3)
             lbl = ax.clabel(cs, fmt=lambda v: f"{v:.0f}", fontsize=5.5, inline=True, inline_spacing=2)
             for tx in lbl:
                 tx.set_family(font)
-    deep = float(sm.min())
+    sm_d = np.where(sea, sm, np.nan) if inland else sm
+    deep = float(np.nanmin(sm_d))
     dl = sorted(-d for d in rel["depth_contours"] if -d > deep)
     if dl:
-        cs = ax.contour(X, Y, sm, levels=dl, colors=rel["depth_color"], linewidths=0.35, alpha=0.85, zorder=3)
+        cs = ax.contour(X, Y, sm_d, levels=dl, colors=rel["depth_color"], linewidths=0.35, alpha=0.85, zorder=3)
         lbl = ax.clabel(cs, fmt=lambda v: f"{-v:.0f}", fontsize=5, inline=True, inline_spacing=2)
         for tx in lbl:
             tx.set_family(font)
             tx.set_style("italic")
             tx.set_color(rel["depth_color"])
-    # coastline
-    ax.contour(X, Y, gaussian_filter(elev, 0.6 * sig), levels=[0.5], colors=pal["coast"],
-               linewidths=pal.get("effects", {}).get("coast_width", 0.8), zorder=4)
+    # coastline (and lake shores)
+    cw = pal.get("effects", {}).get("coast_width", 0.8)
+    if inland:
+        ax.contour(X, Y, gaussian_filter(land.astype(np.float32), 0.9 * sig), levels=[0.5], colors=pal["coast"],
+                   linewidths=cw, zorder=4)
+    else:
+        ax.contour(X, Y, gaussian_filter(elev, 0.6 * sig), levels=[0.5], colors=pal["coast"],
+                   linewidths=cw, zorder=4)
+    if ex.get("rivers"):
+        from .historic import rivers as ne_rivers
+        for g in ne_rivers(ex["rivers"], bbox).geometry:
+            for part in getattr(g, "geoms", [g]):
+                rx, ry = geo.fwd(*np.asarray(part.coords).T)
+                ax.plot(rx, ry, color=rel.get("label_water", "#3d6a80"), lw=0.7, alpha=0.85, zorder=4,
+                        solid_capstyle="round")
+    frontier = None
+    if ex.get("frontier"):
+        from . import historic
+        _, frontier = getattr(historic, ex["frontier"])()
+        for part in getattr(frontier, "geoms", [frontier]):
+            if part.is_empty or part.geom_type != "LineString":
+                continue
+            fx, fy = geo.fwd(*np.asarray(part.coords).T)
+            ax.plot(fx, fy, color=rel.get("frontier_ribbon", "#c9867a"), lw=4.2, alpha=0.45, zorder=4.5,
+                    solid_capstyle="round", solid_joinstyle="round")
+            ax.plot(fx, fy, color=ink, lw=0.9, linestyle=(0, (7, 2, 1.2, 2)), zorder=4.6)
 
     # ---- graticule inside the map
     lon0, lat0, lon1, lat1 = bbox
@@ -299,7 +375,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         label_boxes = placer.boxes
 
     # ---- soundings: sparse sampled depths, away from the coast and the globe
-    dist = distance_transform_edt(~land)              # pixels to nearest land
+    dist = distance_transform_edt(sea)                # pixels to nearest land or lake
     px_per_in = w / mw
     rng = np.random.default_rng(7)
     sp = 0.42 * px_per_in
@@ -307,7 +383,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         for gx in np.arange(sp / 2, w, sp):
             r = int(np.clip(gy + rng.uniform(-0.3, 0.3) * sp, 0, h - 1))
             c = int(np.clip(gx + rng.uniform(-0.3, 0.3) * sp, 0, w - 1))
-            if land[r, c] or dist[r, c] < 0.09 * px_per_in:
+            if not sea[r, c] or dist[r, c] < 0.09 * px_per_in:
                 continue
             if r < 0.06 * h or r > 0.94 * h or c < 0.04 * w or c > 0.96 * w:
                 continue
@@ -343,7 +419,12 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     fig.text(L / width, 1 - 0.95 / H, f"{subtitle}  ·  Relief and Bathymetry" if subtitle else
              "Relief and Bathymetry", fontsize=11, family=font, style="italic", color=ink, va="center",
              alpha=0.85)
-    if sheet:
+    if "header" in ex:
+        fig.text(1 - Rm / width, 1 - 0.55 / H, ex["header"][0], fontsize=9, family=font, color=ink,
+                 ha="right", va="center")
+        fig.text(1 - Rm / width, 1 - 0.85 / H, ex["header"][1], fontsize=9, family=font,
+                 color=ink, ha="right", va="center", style="italic")
+    elif sheet:
         fig.text(1 - Rm / width, 1 - 0.55 / H, "ISLAND SERIES", fontsize=9, family=font, color=ink,
                  ha="right", va="center")
         fig.text(1 - Rm / width, 1 - 0.85 / H, f"Sheet {sheet[0]} of {sheet[1]}", fontsize=9, family=font,
@@ -353,15 +434,21 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     _legend(fig, width, H, L, rel, ink, paper, font, labels)
     if has_roads:
         _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
+    if frontier is not None:
+        _frontier_legend(fig, width, H, L, ex, rel, ink, font)
     _scale(fig, width, H, Rm, per_in, ink, paper, font)
     kmin, kmax = geo.scale_range()
     p = geo.params
-    fig.text(L / width, 0.32 / H,
-             f"Lambert conformal conic projection, standard parallels {_dm(p['lat_1'], 'N', 'S', 1)} and "
-             f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the bars "
-             f"everywhere on the sheet. Heights and depths in metres. Contours every {step} m (index {idx} m). "
-             "Soundings sampled from gridded bathymetry: not for navigation.",
-             fontsize=6.5, family=font, color=ink, alpha=0.8)
+    proj = ex.get("projection") or (
+        f"Lambert conformal conic projection, standard parallels {_dm(p['lat_1'], 'N', 'S', 1)} and "
+        f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84")
+    note = (f"{proj}; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the bars everywhere on the sheet. "
+            f"Heights and depths in metres. Contours every {step} m (index {idx} m). "
+            "Soundings sampled from gridded bathymetry: not for navigation.")
+    import textwrap
+    note = "\n".join(textwrap.wrap(note, 285) + textwrap.wrap(ex.get("note", ""), 285))
+    fig.text(L / width, 0.32 / H, note, fontsize=6.5, family=font, color=ink, alpha=0.8, va="bottom",
+             linespacing=1.5)
     credit = ATTRIBUTION + f" (zoom {zoom})."
     if labels:
         from .places import ATTRIBUTION as PLACE_ATTR
@@ -369,6 +456,9 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if has_roads:
         from .roads import ATTRIBUTION as ROAD_ATTR
         credit += "  " + ROAD_ATTR + "."
+    if frontier is not None:
+        from .historic import ATTRIBUTION as HIST_ATTR
+        credit += "  " + HIST_ATTR + "."
     fig.text(L / width, 0.17 / H, credit, fontsize=6.5, family=font,
              color=ink, alpha=0.8)
 
@@ -539,6 +629,20 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
         t = fig.text(x + 0.45 / W, y, txt, fontsize=6.5, family=font, color=ink, va="center")
         bb = t.get_window_extent(fig.canvas.get_renderer())
         x = (bb.x1 / fig.dpi + 0.3) / W
+
+
+def _frontier_legend(fig, W, H, L, ex, rel, ink, font):
+    y, x = 0.7 / H, L / W
+    for c, lw, ls, a in [(rel.get("frontier_ribbon", "#c9867a"), 4.2, "-", 0.45), (ink, 0.9, (0, (7, 2, 1.2, 2)), 1)]:
+        fig.add_artist(plt.Line2D([x, x + 0.45 / W], [y, y], color=c, lw=lw, linestyle=ls, alpha=a,
+                                  transform=fig.transFigure))
+    fig.text(x + 0.55 / W, y, ex.get("frontier_label", "Frontier"), fontsize=6.5, family=font, color=ink,
+             va="center")
+    if ex.get("rivers"):
+        x2 = x + 2.6 / W
+        fig.add_artist(plt.Line2D([x2, x2 + 0.35 / W], [y, y], color=rel.get("label_water", "#3d6a80"), lw=1.1,
+                                  transform=fig.transFigure))
+        fig.text(x2 + 0.45 / W, y, "River", fontsize=6.5, family=font, color=ink, va="center")
 
 
 def _scale(fig, W, H, Rm, per_in, ink, paper, font):

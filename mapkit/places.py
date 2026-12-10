@@ -81,18 +81,26 @@ def resolve(sheet, bbox):
                 r = m.iloc[0]
             else:
                 r = m.sort_values(sort, ascending=False).iloc[0]
+            pop = int(r["pop"]) if r["pop"] == r["pop"] else 0
+            if isinstance(entry, dict) and "size" in entry:     # period sizes: city / town / village
+                pop = {"city": 100000, "town": 10000, "village": 1000}[entry["size"]]
             out.append(dict(cat=cat, name=label, lon=float(r.lon), lat=float(r.lat), fcode=r.fcode,
-                            pop=int(r["pop"]) if r["pop"] == r["pop"] else 0,
+                            pop=pop,
                             elev=float(r.elev) if r.elev == r.elev else None, rank=rank))
     seas = [dict(cat="seas", name=n, lon=lo, lat=la, fcode="SEA", pop=0, elev=None, rank=i)
             for i, (n, lo, la) in enumerate(spec.get("seas", []))]
-    return seas + out, missing
+    # free labels with their own position: territories, regions, lakes, rivers
+    free = [dict(cat="label", name=e["text"], lon=e["lon"], lat=e["lat"], fcode=e.get("style", "region"),
+                 pop=0, elev=None, rank=i) for i, e in enumerate(spec.get("labels", []))]
+    return seas + free + out, missing
 
 
 def _priority(p):
     c = p["cat"]
     if c == "seas":
         return 0
+    if c == "label":
+        return {"territory": 0, "water": 1, "river": 4}.get(p["fcode"], 3)
     if c == "towns":
         return 1 if p["pop"] >= 20000 else 5
     if c == "water":
@@ -185,6 +193,16 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
             s = _spaced(name).replace(" OCEAN", "\nOCEAN") if len(name) > 14 else _spaced(name)
             P.try_text(x, y, s, _shifts(14), check=lambda bb: wet(bb, 0.02), fontsize=9.5, style="italic",
                        color=water_ink, linespacing=1.6, alpha=0.9)
+        elif c == "label":
+            st = p["fcode"]
+            if st == "territory":
+                P.try_text(x, y, _spaced(name), _shifts(8), fontsize=10.5, color=ink, alpha=0.5)
+            elif st == "water":
+                P.try_text(x, y, name, _shifts(4), fontsize=7.2, style="italic", color=water_ink)
+            elif st == "river":
+                P.try_text(x, y, name, _shifts(3), fontsize=6.0, style="italic", color=water_ink)
+            else:
+                P.try_text(x, y, _spaced(name), _shifts(5), check=dry, fontsize=7.0, color=ink, alpha=0.7)
         elif c == "water":
             big = p["fcode"] in BIG_WATER
             P.try_text(x, y, name, _shifts(5), check=lambda bb: wet(bb, 0.35), fontsize=8 if big else 6.4,

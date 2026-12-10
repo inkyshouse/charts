@@ -1,0 +1,367 @@
+{
+ "_note": "1943 names (English usage of the Survey of Palestine); 'size' = city/town/village from the 1944 population estimates, not modern GeoNames populations.",
+ "countries": [
+  "IL",
+  "PS",
+  "JO",
+  "LB",
+  "SY",
+  "EG"
+ ],
+ "seas": [
+  [
+   "Mediterranean Sea",
+   34.05,
+   32.35
+  ]
+ ],
+ "labels": [
+  {
+   "text": "LEBANON",
+   "lon": 35.45,
+   "lat": 33.38,
+   "style": "territory"
+  },
+  {
+   "text": "SYRIA",
+   "lon": 36.25,
+   "lat": 33.15,
+   "style": "territory"
+  },
+  {
+   "text": "TRANSJORDAN",
+   "lon": 36.2,
+   "lat": 31.0,
+   "style": "territory"
+  },
+  {
+   "text": "EGYPT",
+   "lon": 33.85,
+   "lat": 30.45,
+   "style": "territory"
+  },
+  {
+   "text": "Sinai",
+   "lon": 34.0,
+   "lat": 30.05,
+   "style": "region"
+  },
+  {
+   "text": "Galilee",
+   "lon": 35.33,
+   "lat": 32.97,
+   "style": "region"
+  },
+  {
+   "text": "Plain of Esdraelon",
+   "lon": 35.25,
+   "lat": 32.6,
+   "style": "region"
+  },
+  {
+   "text": "Samaria",
+   "lon": 35.2,
+   "lat": 32.15,
+   "style": "region"
+  },
+  {
+   "text": "Plain of Sharon",
+   "lon": 34.9,
+   "lat": 32.5,
+   "style": "region"
+  },
+  {
+   "text": "Judaea",
+   "lon": 35.1,
+   "lat": 31.45,
+   "style": "region"
+  },
+  {
+   "text": "Negeb",
+   "lon": 34.85,
+   "lat": 30.75,
+   "style": "region"
+  },
+  {
+   "text": "Wadi Araba",
+   "lon": 35.17,
+   "lat": 30.3,
+   "style": "region"
+  },
+  {
+   "text": "Dead Sea",
+   "lon": 35.5,
+   "lat": 31.5,
+   "style": "water"
+  },
+  {
+   "text": "Sea of Galilee",
+   "lon": 35.59,
+   "lat": 32.82,
+   "style": "water"
+  },
+  {
+   "text": "L. Huleh",
+   "lon": 35.61,
+   "lat": 33.09,
+   "style": "river"
+  },
+  {
+   "text": "R. Jordan",
+   "lon": 35.57,
+   "lat": 32.3,
+   "style": "river"
+  },
+  {
+   "text": "Bay of Acre",
+   "lon": 35.02,
+   "lat": 32.87,
+   "style": "water"
+  },
+  {
+   "text": "Gulf of Akaba",
+   "lon": 34.96,
+   "lat": 29.44,
+   "style": "water"
+  }
+ ],
+ "towns": [
+  {
+   "name": "Jerusalem",
+   "label": "Jerusalem",
+   "size": "city"
+  },
+  {
+   "name": "Tel Aviv",
+   "label": "Tel Aviv",
+   "size": "city"
+  },
+  {
+   "name": "Jaffa",
+   "label": "Jaffa",
+   "size": "city"
+  },
+  {
+   "name": "Haifa",
+   "label": "Haifa",
+   "size": "city"
+  },
+  {
+   "name": "Gaza",
+   "label": "Gaza",
+   "size": "town"
+  },
+  {
+   "name": "Nablus",
+   "label": "Nablus",
+   "size": "town"
+  },
+  {
+   "name": "Hebron",
+   "label": "Hebron",
+   "size": "town"
+  },
+  {
+   "name": "Lod",
+   "label": "Lydda",
+   "size": "town"
+  },
+  {
+   "name": "Ramla",
+   "label": "Ramle",
+   "size": "town"
+  },
+  {
+   "name": "Acre",
+   "label": "Acre",
+   "size": "town"
+  },
+  {
+   "name": "Nazareth",
+   "label": "Nazareth",
+   "size": "town"
+  },
+  {
+   "name": "Safed",
+   "label": "Safad",
+   "size": "town"
+  },
+  {
+   "name": "Tiberias",
+   "label": "Tiberias",
+   "size": "town"
+  },
+  {
+   "name": "Ashkelon",
+   "label": "Majdal",
+   "size": "town",
+   "near": [
+    34.585,
+    31.668
+   ]
+  },
+  {
+   "name": "Khan Yunis",
+   "label": "Khan Yunis",
+   "size": "town"
+  },
+  {
+   "name": "Beersheba",
+   "label": "Beersheba",
+   "size": "town"
+  },
+  {
+   "name": "Bethlehem",
+   "label": "Bethlehem",
+   "size": "town"
+  },
+  {
+   "name": "Tulkarm",
+   "label": "Tulkarm",
+   "size": "town"
+  },
+  {
+   "name": "Beit She'an",
+   "label": "Beisan",
+   "size": "town"
+  },
+  {
+   "name": "Petah Tikva",
+   "label": "Petah Tiqva",
+   "size": "town"
+  },
+  {
+   "name": "Rishon LeZiyyon",
+   "label": "Rishon le Zion",
+   "size": "town"
+  },
+  {
+   "name": "Rehovot",
+   "label": "Rehovot",
+   "size": "town"
+  },
+  {
+   "name": "Jenin",
+   "label": "Jenin",
+   "size": "village"
+  },
+  {
+   "name": "Ramallah",
+   "label": "Ramallah",
+   "size": "village"
+  },
+  {
+   "name": "Jericho",
+   "label": "Jericho",
+   "size": "village"
+  },
+  {
+   "name": "Netanya",
+   "label": "Nathanya",
+   "size": "village"
+  },
+  {
+   "name": "Hadera",
+   "label": "Hadera",
+   "size": "village"
+  },
+  {
+   "name": "Rafah",
+   "label": "Rafa",
+   "size": "village",
+   "near": [
+    34.25,
+    31.29
+   ]
+  },
+  {
+   "name": "Amman",
+   "label": "Amman",
+   "size": "town"
+  },
+  {
+   "name": "As Salt",
+   "label": "Es Salt",
+   "size": "town"
+  },
+  {
+   "name": "Irbid",
+   "label": "Irbid",
+   "size": "town"
+  },
+  {
+   "name": "Al Karak",
+   "label": "Kerak",
+   "size": "town",
+   "near": [
+    35.7,
+    31.18
+   ]
+  },
+  {
+   "name": "Ma'an",
+   "label": "Ma'an",
+   "size": "village"
+  },
+  {
+   "name": "Aqaba",
+   "label": "Akaba",
+   "size": "village"
+  },
+  {
+   "name": "Arish",
+   "label": "El Arish",
+   "size": "town"
+  },
+  {
+   "name": "Tyre",
+   "label": "Tyre",
+   "size": "town"
+  },
+  {
+   "name": "Quneitra",
+   "label": "Kuneitra",
+   "size": "village"
+  }
+ ],
+ "capes": [
+  {
+   "name": "Rosh Hanikra",
+   "label": "Ras en Naqura"
+  }
+ ],
+ "peaks": [
+  {
+   "name": "Mount Hermon",
+   "label": "Mount Hermon",
+   "near": [
+    35.86,
+    33.41
+   ]
+  },
+  {
+   "name": "Har Meron",
+   "label": "Jebel Jarmaq"
+  },
+  {
+   "name": "Mount Tabor",
+   "label": "Mount Tabor"
+  },
+  {
+   "name": "Mount Carmel",
+   "label": "Mount Carmel",
+   "near": [
+    35.05,
+    32.73
+   ]
+  },
+  {
+   "name": "Jabal aţ Ţūr",
+   "label": "Mt. Gerizim",
+   "near": [
+    35.27,
+    32.2
+   ]
+  }
+ ]
+}

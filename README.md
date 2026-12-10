@@ -147,13 +147,40 @@ python -m mapkit print                         # whole series, 20x20 in, PDF + 3
 python -m mapkit print iceland --size 50x70cm --formats pdf tif
 ```
 
-Sizes: `20x20in` (default), `24x24in`, `16x16in`, `50x50cm`, `18x24in`, `24x36in`, `16x20in`,
-`50x70cm`, `A3`, `A2`, `A1`, or any `WxH` in `in`/`cm`/`mm` (non-square pages are landscape).
+Sizes are width x height: `20x20in` (the islands' default), `20x30in` (Palestine's default),
+`24x24in`, `16x16in`, `50x50cm`, `18x24in`, `24x36in`, `16x20in`, `50x70cm` (portrait;
+`24x18in`, `36x24in`, `20x16in`, `70x50cm` for landscape), `A3`, `A2`, `A1` (landscape), or
+any `WxH` in `in`/`cm`/`mm`.
 The sheet is laid out at 12 in wide and scaled up to the page, so type and line weights grow
 with it, and the map frame takes whatever shape the page leaves. The PDF is true size:
 text, contours, roads and borders are vectors, with TrueType fonts embedded, and only the
 relief is an image at the print resolution. The PNG/TIFF carries 300 dpi metadata. For
 print, elevation is fetched at higher zoom (up to 10; 11 gives beaded coastlines).
+
+### Historical sheet: Palestine, 1943
+
+```bash
+python -m mapkit chart palestine          # screen version
+python -m mapkit print palestine          # 20 x 30 in portrait, PDF + 300 dpi PNG
+```
+
+The same style as the island series on a taller page, with period details (`EXTRA` in
+`mapkit/nautical.py`, data handling in `mapkit/historic.py`):
+
+- Projection: Cassini–Soldner on the Palestine Grid (1923, EPSG:28191), the Survey of
+  Palestine's own grid.
+- Frontier of the Mandate rebuilt from Natural Earth: Israel + West Bank + Gaza, minus the
+  Golan Heights and Shebaa Farms, plus the whole Sea of Galilee. Today's lines with Egypt,
+  Jordan and Lebanon follow the 1906, 1922 and 1923 boundaries. The al-Hamma enclave is not
+  shown.
+- Inland water from a mask rather than "below 0 m = sea", because the Jordan valley lies
+  below sea level: sea is water connected to the frame edge, the Dead Sea is flooded from the
+  DEM to its 1943 level (−392 m), the Sea of Galilee comes from Natural Earth, and Lake Huleh
+  (drained in the 1950s) is an ellipse of its recorded size. Land below sea level gets the
+  lowest tint and dashed contours every 100 m.
+- Names in 1943 English usage (Lydda, Beisan, Majdal, Safad, Akaba ...) and town sizes from
+  the 1944 population estimates (`size` in `places/palestine.json`); free-standing labels
+  for territories, regions and lakes (`labels`). No roads: Natural Earth's are modern.
 
 ## Palettes (`palettes/*.json`)
 
