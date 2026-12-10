@@ -1,0 +1,400 @@
+"""Nautical-style relief charts: one consistent sheet design for a series of islands.
+
+Mercator (as on sea charts), muted hypsometric + bathymetric tints over hillshade,
+land and depth contours, sampled soundings, a chart border ticked in degrees and
+minutes, a compass rose and nautical-mile scale. Every sheet in a series uses the
+same tints, contour intervals and legend, so sheets can be compared directly.
+"""
+from __future__ import annotations
+
+import math
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import patheffects as pe
+from matplotlib.colors import to_rgb
+from matplotlib.patches import Circle, Polygon, Rectangle
+from scipy.ndimage import distance_transform_edt, gaussian_filter
+
+from .palette import load_palette
+from .relief import ATTRIBUTION, dem_filled, hillshade, inv_merc, merc
+
+# name -> (title, subtitle, bbox lon0, lat0, lon1, lat1)
+ISLANDS = {
+    "nova-scotia": ("Nova Scotia", "with Cape Breton Island", (-66.4, 43.25, -59.6, 47.15)),
+    "iceland": ("Iceland", "Ísland", (-24.9, 63.1, -12.9, 66.75)),
+    "kerguelen": ("Kerguelen Islands", "Îles Kerguelen", (68.55, -50.05, 70.65, -48.5)),
+}
+SERIES = ["nova-scotia", "iceland", "kerguelen"]
+FRAME_ASPECT = 0.82            # map height / width, shared by every sheet in the series
+NM = 1852.0
+
+DEFAULT_RELIEF = load_palette("nautical")["relief"]
+
+
+# ---------------------------------------------------------------- helpers
+def fit_aspect(bbox, aspect=FRAME_ASPECT):
+    """Grow a lon/lat box (in Mercator) to the series' frame aspect, centred."""
+    lon0, lat0, lon1, lat1 = bbox
+    x0, y0 = merc(lon0, lat0)
+    x1, y1 = merc(lon1, lat1)
+    w, h = x1 - x0, y1 - y0
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    if h / w < aspect:
+        h = w * aspect
+    else:
+        w = h / aspect
+    a0, b0 = inv_merc(cx - w / 2, cy - h / 2)
+    a1, b1 = inv_merc(cx + w / 2, cy + h / 2)
+    return float(a0), float(b0), float(a1), float(b1)
+
+
+def _ramp(values, stops):
+    """Piecewise-linear colour ramp; stops = [[value, hex], ...] in any order."""
+    stops = sorted(stops, key=lambda s: s[0])
+    xs = np.array([s[0] for s in stops], float)
+    cs = np.array([to_rgb(s[1]) for s in stops])
+    v = np.clip(values, xs[0], xs[-1])
+    return np.stack([np.interp(v, xs, cs[:, i]) for i in range(3)], axis=-1)
+
+
+def _dm(v, pos, neg, step_min):
+    a = abs(v)
+    d = int(math.floor(a + 1e-9))
+    m = round((a - d) * 60)
+    if m == 60:
+        d, m = d + 1, 0
+    hemi = pos if v >= 0 else neg
+    if v == 0:
+        hemi = ""
+    return f"{d}°{m:02d}′{hemi}" if m or step_min < 60 else f"{d}°{hemi}"
+
+
+def _ticks(lo, hi):
+    """Major step (minutes) giving 3-7 labelled ticks, and the minor step for the border bars."""
+    span_min = (hi - lo) * 60
+    for major, minor in [(5, 1), (10, 2), (15, 5), (30, 5), (60, 10), (120, 20), (300, 60)]:
+        if span_min / major <= 7:
+            return major, minor
+    return 600, 120
+
+
+def _frange(lo, hi, step_min):
+    s = step_min / 60
+    k0 = math.ceil(lo / s - 1e-9)
+    k1 = math.floor(hi / s + 1e-9)
+    return [(k, k * s) for k in range(k0, k1 + 1)]
+
+
+# ---------------------------------------------------------------- the sheet
+def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, bbox=None,
+          title=None, subtitle=None):
+    pal = load_palette(palette)
+    rel = {**DEFAULT_RELIEF, **pal.get("relief", {})}
+    font = pal.get("effects", {}).get("font", "Liberation Serif")
+    ink, paper = pal["text"], pal["background"]
+    t, sub, box0 = ISLANDS.get(name, (name.title(), "", None))
+    title, subtitle = title or t, subtitle if subtitle is not None else sub
+    bbox = fit_aspect(bbox or box0)
+
+    elev, ext, zoom = dem_filled(bbox, target_px=3200)
+    xmin, xmax, ymin, ymax = ext
+    land = elev > 0
+    lat_c = (bbox[1] + bbox[3]) / 2
+
+    # ---- relief image: tints x hillshade
+    rgb = np.where(land[..., None], _ramp(elev, rel["land_stops"]), _ramp(elev, rel["sea_stops"]))
+    flat = math.sin(math.radians(45))
+    hs_l = hillshade(elev, ext, z_factor=rel["z_land"]) / flat
+    hs_s = hillshade(gaussian_filter(elev, 1.5), ext, z_factor=rel["z_sea"]) / flat
+    k = np.where(land, rel["hillshade_land"], rel["hillshade_sea"])
+    m = np.where(land, hs_l, hs_s)
+    shade = 1 + k * (np.clip(m, 0, 1.25) - 1)
+    rgb = np.clip(rgb * shade[..., None], 0, 1)
+
+    # ---- page layout (inches)
+    L, Rm, T, B = 0.85, 0.85, 1.35, 2.0
+    mw = width - L - Rm
+    mh = mw * (ymax - ymin) / (xmax - xmin)
+    H = mh + T + B
+    fig = plt.figure(figsize=(width, H), facecolor=paper)
+    ax = fig.add_axes([L / width, B / H, mw / width, mh / H])
+    ax.set_axis_off()
+    ax.imshow(rgb, extent=ext, origin="upper", interpolation="bilinear", zorder=0)
+    ax.set_xlim(xmin, xmax)
+    ax.set_ylim(ymin, ymax)
+    per_in = (xmax - xmin) / mw              # data units per inch
+
+    # ---- contours (on a lightly smoothed surface; coordinates in Mercator metres)
+    h, w = elev.shape
+    X = np.linspace(xmin, xmax, w)
+    Y = np.linspace(ymax, ymin, h)
+    sm = gaussian_filter(elev, 1.2)
+    step, idx = rel["contour_step"], rel["contour_index"]
+    top = float(sm.max())
+    lv = np.arange(step, top + step, step)
+    if len(lv):
+        minor = [v for v in lv if v % idx]
+        major = [v for v in lv if not v % idx]
+        ax.contour(X, Y, sm, levels=minor, colors=rel["contour_color"], linewidths=0.25, alpha=0.75, zorder=3)
+        if major:
+            cs = ax.contour(X, Y, sm, levels=major, colors=rel["contour_color"], linewidths=0.6, zorder=3)
+            lbl = ax.clabel(cs, fmt=lambda v: f"{v:.0f}", fontsize=5.5, inline=True, inline_spacing=2)
+            for tx in lbl:
+                tx.set_family(font)
+    deep = float(sm.min())
+    dl = sorted(-d for d in rel["depth_contours"] if -d > deep)
+    if dl:
+        cs = ax.contour(X, Y, sm, levels=dl, colors=rel["depth_color"], linewidths=0.35, alpha=0.85, zorder=3)
+        lbl = ax.clabel(cs, fmt=lambda v: f"{-v:.0f}", fontsize=5, inline=True, inline_spacing=2)
+        for tx in lbl:
+            tx.set_family(font)
+            tx.set_style("italic")
+            tx.set_color(rel["depth_color"])
+    # coastline
+    ax.contour(X, Y, gaussian_filter(elev, 0.6), levels=[0.5], colors=pal["coast"],
+               linewidths=pal.get("effects", {}).get("coast_width", 0.8), zorder=4)
+
+    # ---- graticule inside the map
+    lon0, lat0, lon1, lat1 = bbox
+    maj_lon, min_lon = _ticks(lon0, lon1)
+    maj_lat, min_lat = _ticks(lat0, lat1)
+    major = max(maj_lon, maj_lat)
+    for _, lo in _frange(lon0, lon1, major):
+        x, _y = merc(lo, 0)
+        ax.plot([x, x], [ymin, ymax], color=ink, lw=0.3, alpha=0.35, zorder=5)
+    for _, la in _frange(lat0, lat1, major):
+        _x, y = merc(0, la)
+        ax.plot([xmin, xmax], [y, y], color=ink, lw=0.3, alpha=0.35, zorder=5)
+
+    # ---- compass rose: the open-water spot (away from the frame) with least land under it
+    rose_r_in = 0.95
+    rpx = (rose_r_in + 0.2) * w / mw                  # clearance radius in DEM pixels
+    yy, xx = np.mgrid[0:h:8, 0:w:8]
+    small = land[::8, ::8].astype(float)
+    best, best_score = None, 1e9
+    for fy in np.linspace(0.16, 0.84, 15):
+        for fx_ in np.linspace(0.11, 0.89, 21):
+            cy_p, cx_p = (1 - fy) * h, fx_ * w
+            if cy_p - rpx < 0 or cy_p + rpx > h or cx_p - rpx < 0 or cx_p + rpx > w:
+                continue
+            inside = (yy - cy_p) ** 2 + (xx - cx_p) ** 2 < rpx ** 2
+            score = small[inside].mean() + 0.05 * min(fx_, 1 - fx_, fy, 1 - fy) ** 0.5
+            if score < best_score:
+                best, best_score = (fx_, fy), score
+    rfx, rfy = best
+    rcx = xmin + rfx * (xmax - xmin)
+    rcy = ymin + rfy * (ymax - ymin)
+    _rose(ax, rcx, rcy, rose_r_in * per_in, rel["rose_color"], ink, paper, font)
+
+    # ---- soundings: sparse sampled depths, away from the coast and the rose
+    dist = distance_transform_edt(~land)              # pixels to nearest land
+    px_per_in = w / mw
+    rng = np.random.default_rng(7)
+    sp = 0.42 * px_per_in
+    for gy in np.arange(sp / 2, h, sp):
+        for gx in np.arange(sp / 2, w, sp):
+            r = int(np.clip(gy + rng.uniform(-0.3, 0.3) * sp, 0, h - 1))
+            c = int(np.clip(gx + rng.uniform(-0.3, 0.3) * sp, 0, w - 1))
+            if land[r, c] or dist[r, c] < 0.09 * px_per_in:
+                continue
+            if r < 0.06 * h or r > 0.94 * h or c < 0.04 * w or c > 0.96 * w:
+                continue
+            x, y = X[c], Y[r]
+            if math.hypot(x - rcx, y - rcy) < (rose_r_in + 0.25) * per_in:
+                continue
+            d = -elev[r, c]
+            if d < 2:
+                continue
+            ax.text(x, y, f"{d:.0f}", fontsize=4.6, color=rel["sounding_color"], style="italic",
+                    ha="center", va="center", family=font, alpha=0.9, zorder=2.5)
+
+    # ---- spot height: highest grid cell
+    inner = np.full(elev.shape, -1e9)
+    mh_, mw_ = int(0.05 * h), int(0.05 * w)
+    inner[mh_:h - mh_, mw_:w - mw_] = elev[mh_:h - mh_, mw_:w - mw_]
+    r, c = np.unravel_index(np.argmax(inner), elev.shape)
+    ax.plot(X[c], Y[r], marker="^", ms=4, color=ink, zorder=6)
+    ax.text(X[c] + 0.06 * per_in, Y[r], f"{elev[r, c]:.0f}", fontsize=6.5, color=ink, family=font,
+            va="center", zorder=6, path_effects=[pe.withStroke(linewidth=1.6, foreground=paper, alpha=0.8)])
+
+    # ---- chart border with degree/minute bars
+    _border(ax, bbox, (xmin, xmax, ymin, ymax), per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat)
+
+    # ---- title block
+    fig.text(L / width, 1 - 0.55 / H, title.upper(), fontsize=24, family=font, color=ink, va="center",
+             fontweight="bold")
+    fig.text(L / width, 1 - 0.95 / H, f"{subtitle}  ·  Relief and Bathymetry" if subtitle else
+             "Relief and Bathymetry", fontsize=11, family=font, style="italic", color=ink, va="center",
+             alpha=0.85)
+    if sheet:
+        fig.text(1 - Rm / width, 1 - 0.55 / H, "ISLAND SERIES", fontsize=9, family=font, color=ink,
+                 ha="right", va="center")
+        fig.text(1 - Rm / width, 1 - 0.85 / H, f"Sheet {sheet[0]} of {sheet[1]}", fontsize=9, family=font,
+                 color=ink, ha="right", va="center", style="italic")
+
+    # ---- legend strip
+    _legend(fig, width, H, L, rel, ink, paper, font)
+    _scale(fig, width, H, Rm, per_in, lat_c, ink, paper, font)
+    fig.text(L / width, 0.32 / H,
+             f"Mercator projection, WGS 84; scale true at {abs(lat_c):.0f}°{'N' if lat_c >= 0 else 'S'}. "
+             f"Heights and depths in metres. Contours every {step} m (index {idx} m). "
+             "Soundings are sampled from gridded bathymetry: not for navigation.",
+             fontsize=6.5, family=font, color=ink, alpha=0.8)
+    fig.text(L / width, 0.17 / H, ATTRIBUTION + f" (zoom {zoom}).", fontsize=6.5, family=font,
+             color=ink, alpha=0.8)
+
+    grain = pal.get("effects", {}).get("grain", 0)
+    if grain:
+        from .render import _add_grain
+        _add_grain(fig, grain)
+    fig.savefig(out_path, dpi=dpi, facecolor=paper)
+    plt.close(fig)
+    return out_path
+
+
+def _rose(ax, cx, cy, R, color, ink, paper, font):
+    z = 7
+    for rr, lw in [(1.0, 0.9), (0.93, 0.5), (0.80, 0.5)]:
+        ax.add_patch(Circle((cx, cy), R * rr, fill=False, ec=color, lw=lw, zorder=z))
+    for deg in range(0, 360, 5):
+        a = math.radians(deg)
+        r0 = 0.93 if deg % 10 else 0.86
+        if deg % 30 == 0:
+            r0 = 0.80
+        ax.plot([cx + R * r0 * math.sin(a), cx + R * 0.93 * math.sin(a)],
+                [cy + R * r0 * math.cos(a), cy + R * 0.93 * math.cos(a)], color=color, lw=0.45, zorder=z)
+        if deg % 30 == 0:
+            ax.text(cx + R * 0.965 * math.sin(a), cy + R * 0.965 * math.cos(a), f"{deg:03d}" if deg else "",
+                    rotation=-deg, rotation_mode="anchor", ha="center", va="center", fontsize=4.6,
+                    color=color, family=font, zorder=z)
+    # star: 16 points; cardinal, intercardinal, by-points
+    for deg in range(0, 360, 45 // 2):
+        if deg % 90 == 0:
+            L, wd = 0.78, 0.10
+        elif deg % 45 == 0:
+            L, wd = 0.55, 0.08
+        else:
+            L, wd = 0.36, 0.05
+        a = math.radians(deg)
+        tip = (cx + R * L * math.sin(a), cy + R * L * math.cos(a))
+        side = math.radians(deg + 90)
+        left = (cx + R * wd * math.sin(side), cy + R * wd * math.cos(side))
+        right = (cx - R * wd * math.sin(side), cy - R * wd * math.cos(side))
+        zz = z + (3 if deg % 90 == 0 else 2 if deg % 45 == 0 else 1)
+        ax.add_patch(Polygon([(cx, cy), tip, left], closed=True, fc=ink, ec=ink, lw=0.3, zorder=zz))
+        ax.add_patch(Polygon([(cx, cy), tip, right], closed=True, fc=paper, ec=ink, lw=0.3, zorder=zz))
+    ax.add_patch(Circle((cx, cy), R * 0.035, fc=color, ec=ink, lw=0.3, zorder=z + 4))
+    ax.text(cx, cy + R * 1.12, "N", ha="center", va="center", fontsize=11, color=ink, family=font,
+            fontweight="bold", zorder=z)
+
+
+def _border(ax, bbox, ext, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat):
+    xmin, xmax, ymin, ymax = ext
+    lon0, lat0, lon1, lat1 = bbox
+    g0, g1 = 0.05 * per_in, 0.13 * per_in        # bar band, outside the neatline
+    kw = dict(clip_on=False, zorder=10)
+    ax.add_patch(Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fill=False, ec=ink, lw=0.8, **kw))
+    ax.add_patch(Rectangle((xmin - g1, ymin - g1), xmax - xmin + 2 * g1, ymax - ymin + 2 * g1,
+                           fill=False, ec=ink, lw=1.0, **kw))
+    ax.add_patch(Rectangle((xmin - g0, ymin - g0), xmax - xmin + 2 * g0, ymax - ymin + 2 * g0,
+                           fill=False, ec=ink, lw=0.4, **kw))
+    # lon bars (top and bottom)
+    xs = [(k, merc(v, 0)[0]) for k, v in _frange(lon0 - 1, lon1 + 1, min_lon)]
+    for (k, a), (_, b) in zip(xs, xs[1:]):
+        a, b = max(a, xmin - g0), min(b, xmax + g0)
+        if b <= a or k % 2:
+            continue
+        for y in (ymin - g1, ymax + g0):
+            ax.add_patch(Rectangle((a, y), b - a, g1 - g0, fc=ink, lw=0, **kw))
+    ys = [(k, merc(0, v)[1]) for k, v in _frange(lat0 - 1, lat1 + 1, min_lat)]
+    for (k, a), (_, b) in zip(ys, ys[1:]):
+        a, b = max(a, ymin - g0), min(b, ymax + g0)
+        if b <= a or k % 2:
+            continue
+        for x in (xmin - g1, xmax + g0):
+            ax.add_patch(Rectangle((x, a), g1 - g0, b - a, fc=ink, lw=0, **kw))
+    lab = dict(fontsize=7, color=ink, family=font, clip_on=False, zorder=10)
+    for _, v in _frange(lon0, lon1, maj_lon):
+        x = merc(v, 0)[0]
+        if xmin + 0.2 * per_in < x < xmax - 0.2 * per_in:
+            s = _dm(v, "E", "W", maj_lon)
+            ax.text(x, ymin - g1 - 0.05 * per_in, s, ha="center", va="top", **lab)
+            ax.text(x, ymax + g1 + 0.05 * per_in, s, ha="center", va="bottom", **lab)
+    for _, v in _frange(lat0, lat1, maj_lat):
+        y = merc(0, v)[1]
+        if ymin + 0.2 * per_in < y < ymax - 0.2 * per_in:
+            s = _dm(v, "N", "S", maj_lat)
+            ax.text(xmin - g1 - 0.05 * per_in, y, s, rotation=90, rotation_mode="anchor",
+                    ha="center", va="bottom", **lab)
+            ax.text(xmax + g1 + 0.05 * per_in, y, s, rotation=-90, rotation_mode="anchor",
+                    ha="center", va="bottom", **lab)
+
+
+def _legend(fig, W, H, L, rel, ink, paper, font):
+    ticks = rel["legend_ticks"]
+    x0, y0, bw, bh = L / W, 1.2 / H, 4.2 / W, 0.14 / H
+    lax = fig.add_axes([x0, y0, bw, bh])
+    n = len(ticks) - 1
+    u = np.linspace(0, n, 600)
+    vals = np.interp(u, np.arange(n + 1), ticks)
+    land = _ramp(vals, rel["land_stops"])
+    sea = _ramp(vals, rel["sea_stops"])
+    img = np.where((vals > 0)[:, None], land, sea)[None, :, :]
+    lax.imshow(img, extent=(0, n, 0, 1), aspect="auto")
+    lax.set_xticks(range(n + 1))
+    lax.set_xticklabels([f"{abs(t):,}" for t in ticks], fontsize=6, family=font, color=ink)
+    lax.set_yticks([])
+    lax.tick_params(length=2, color=ink, pad=1.5)
+    for s in lax.spines.values():
+        s.set_color(ink)
+        s.set_linewidth(0.5)
+    zero = ticks.index(0)
+    fig.text(x0, y0 + bh + 0.08 / H, "Depth", fontsize=7, family=font, color=ink, style="italic")
+    fig.text(x0 + bw * zero / n, y0 + bh + 0.08 / H, "Height  (metres)", fontsize=7, family=font,
+             color=ink, style="italic")
+    # line symbols
+    lx = (L + 4.7) / W
+    items = [(rel["contour_color"], 0.6, f"Index contour, every {rel['contour_index']} m"),
+             (rel["contour_color"], 0.25, f"Contour, every {rel['contour_step']} m"),
+             (rel["depth_color"], 0.35, "Depth contour, " + ", ".join(str(d) for d in rel["depth_contours"][:6]) + " m …"),
+             ]
+    for i, (c, lw, txt) in enumerate(items):
+        yy = (1.5 - i * 0.2) / H
+        fig.add_artist(plt.Line2D([lx, lx + 0.35 / W], [yy, yy], color=c, lw=lw * 1.6, transform=fig.transFigure))
+        fig.text(lx + 0.45 / W, yy, txt, fontsize=6.5, family=font, color=ink, va="center")
+    yy = (1.5 - 3 * 0.2) / H
+    fig.text(lx + 0.17 / W, yy, "37", fontsize=6, family=font, color=rel["sounding_color"], style="italic",
+             ha="center", va="center")
+    fig.text(lx + 0.45 / W, yy, "Sounding (sampled depth, m)", fontsize=6.5, family=font, color=ink, va="center")
+    yy = (1.5 - 4 * 0.2) / H
+    fig.text(lx + 0.17 / W, yy, "▲", fontsize=6, color=ink, ha="center", va="center")
+    fig.text(lx + 0.45 / W, yy, "Highest point of the elevation grid (m)", fontsize=6.5, family=font,
+             color=ink, va="center")
+
+
+def _scale(fig, W, H, Rm, per_in, lat_c, ink, paper, font):
+    k = math.cos(math.radians(lat_c))               # ground metres per Mercator metre
+    m_per_in = per_in * k
+    target = 2.2 * m_per_in
+    right = 1 - Rm / W
+    for row, (unit, size, label) in enumerate([(NM, [1, 2, 5, 10, 20, 25, 50, 100], "Nautical miles"),
+                                               (1000, [1, 2, 5, 10, 20, 25, 50, 100, 200], "Kilometres")]):
+        n_units = max(s for s in size if s * unit <= target)
+        L_in = n_units * unit / m_per_in
+        x1 = right
+        x0 = right - L_in / W
+        y = (1.46 - row * 0.42) / H
+        bh = 0.055 / H
+        segs = 5 if n_units % 5 == 0 else 4 if n_units % 4 == 0 else 2
+        for i in range(segs):
+            xa = x0 + (x1 - x0) * i / segs
+            fig.add_artist(Rectangle((xa, y), (x1 - x0) / segs, bh, transform=fig.transFigure,
+                                     fc=ink if i % 2 == 0 else paper, ec=ink, lw=0.5))
+        for i in (0, segs):
+            v = n_units * i / segs
+            fig.text(x0 + (x1 - x0) * i / segs, y - 0.04 / H, f"{v:g}", fontsize=6, family=font, color=ink,
+                     ha="center", va="top")
+        fig.text(x0, y + bh + 0.05 / H, label, fontsize=6.5, family=font, color=ink, style="italic")

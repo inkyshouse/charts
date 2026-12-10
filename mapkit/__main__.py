@@ -69,8 +69,25 @@ def main():
     r3.add_argument("--sun", type=float, nargs=2, default=[-45, 50], metavar=("AZIMUTH", "ELEVATION"))
     r3.add_argument("--samples", type=int, default=64)
     r3.add_argument("--keep-scene", action="store_true", help="also save the .blend file")
+    c = sub.add_parser("chart", help="nautical relief chart of an island (or the whole series)")
+    c.add_argument("islands", nargs="*", help="nova-scotia, iceland, kerguelen (default: the whole series)")
+    c.add_argument("--palette", default="nautical")
+    c.add_argument("--bbox", type=float, nargs=4, metavar=("LON0", "LAT0", "LON1", "LAT1"),
+                   help="custom area (use with one name, which becomes the title)")
+    c.add_argument("--width", type=float, default=12)
+    c.add_argument("--dpi", type=int, default=250)
+    c.add_argument("-o", "--out", help="output file (single island only)")
     a = p.parse_args()
     OUT.mkdir(exist_ok=True)
+    if a.cmd == "chart":
+        from .nautical import SERIES, chart
+        names = a.islands or SERIES
+        for i, n in enumerate(names, 1):
+            out = a.out if a.out and len(names) == 1 else OUT / f"chart-{n}.png"
+            sheet = (SERIES.index(n) + 1, len(SERIES)) if n in SERIES and not a.bbox else None
+            print(chart(n, out, palette=a.palette, sheet=sheet, width=a.width, dpi=a.dpi,
+                        bbox=tuple(a.bbox) if a.bbox else None))
+        return
     if a.cmd in ("extract", "swatch", "list"):
         from .palette import extract_palette, save_palette, swatch, load_palette, list_palettes  # noqa: F401
     if a.cmd in ("render", "render3d", "svg"):

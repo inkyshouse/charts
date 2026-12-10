@@ -1,0 +1,33 @@
+{
+  "name": "nautical",
+  "background": "#f4f0e6",
+  "water": "#d6e6e8",
+  "land": "#e7ebd8",
+  "border": "#8a7a66",
+  "coast": "#33454f",
+  "graticule": "#33454f",
+  "text": "#26353d",
+  "nodata": "#dddddd",
+  "ramp": ["#e7ebd8", "#e2e0c4", "#ddd2b4", "#d4c3a6", "#cdbba3", "#ebe7df"],
+  "categorical": ["#8c3b67", "#33454f", "#4f7f94", "#a0815f"],
+  "relief": {
+    "land_stops": [[0, "#e9eddb"], [100, "#e4e8d0"], [300, "#e3e1c6"], [600, "#ddd3b6"],
+                   [1000, "#d5c5a8"], [1500, "#cebda5"], [2000, "#e9e5dd"]],
+    "sea_stops":  [[0, "#e0eded"], [-50, "#d4e5e8"], [-200, "#c5dbe1"], [-1000, "#b3cfd8"],
+                   [-3000, "#a3c3cf"], [-6000, "#95b7c6"]],
+    "legend_ticks": [-3000, -1000, -200, -50, 0, 300, 600, 1000, 1500, 2000],
+    "hillshade_land": 0.5,
+    "hillshade_sea": 0.22,
+    "z_land": 1.6,
+    "z_sea": 6.0,
+    "contour_step": 100,
+    "contour_index": 500,
+    "contour_color": "#9a7f62",
+    "depth_contours": [20, 50, 100, 200, 500, 1000, 2000, 3000, 4000, 5000],
+    "depth_color": "#5d8ea2",
+    "sounding_color": "#4a6f80",
+    "rose_color": "#8c3b67"
+  },
+  "effects": {"font": "Liberation Serif", "grain": 0.03, "coast_width": 0.8},
+  "source": "Designed for the island relief series: muted hypsometric and bathymetric tints under hillshade, brown land contours, blue depth contours, magenta compass rose after NOAA chart practice."
+}

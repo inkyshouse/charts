@@ -98,6 +98,29 @@ means twice the value.
 Blender runs from `/opt/bpy-venv` (the official `bpy` build from PyPI, which needs Python 3.11;
 Ubuntu's own `blender` package has no denoiser). Point `MAPKIT_BLENDER_PYTHON` elsewhere if needed.
 
+## Nautical relief charts: the island series
+
+```bash
+python -m mapkit chart                        # all three sheets -> out/chart-<island>.png
+python -m mapkit chart iceland                # one sheet
+python -m mapkit chart "Faroe Islands" --bbox -7.8 61.3 -6.2 62.45   # any area, same design
+```
+
+Sheets: `nova-scotia`, `iceland`, `kerguelen`. Every sheet shares one design so the set reads
+as a series: Mercator (as on sea charts), a common frame aspect, the same tints, contour
+intervals and legend. Each sheet has:
+
+- muted height and depth tints under a hillshade (`palettes/nautical.json` → `relief`)
+- brown contours every 100 m with labelled 500 m index contours, and blue depth contours
+- soundings sampled from the depth grid (italic, as on charts; not for navigation)
+- a chart border barred in degrees and minutes, a magenta compass rose placed in open
+  water, and nautical-mile and kilometre scale bars (true at the sheet's central latitude)
+
+Elevation comes from the AWS Terrain Tiles (Terrarium PNGs; SRTM, GMTED2010, ETOPO1 and
+national DEMs), cached in `data/tiles/`. `mapkit/relief.py` repairs their known faults:
+zoom 11+ has no depths (capped at 10), seam rows and spikes are median-filtered, and
+patches stored as 0 m or 1 m over open water are refilled from a coarser zoom.
+
 ## Palettes (`palettes/*.json`)
 
 Colour roles: `background`, `water`, `land`, `border`, `coast`, `graticule`, `text`,
