@@ -1,0 +1,37 @@
+{
+  "name": "usgs-topo",
+  "background": "#ecebe0",
+  "water": "#a9cfe3",
+  "land": "#c5cfa6",
+  "context": "#d8dcc4",
+  "border": "#1f1d1a",
+  "coast": "#3b7fae",
+  "graticule": "#d0574e",
+  "text": "#1f1d1a",
+  "nodata": "#ddd5d8",
+  "ramp": [
+    "#e3e8cf",
+    "#c9d3ab",
+    "#b0bd8d",
+    "#a5a073",
+    "#a1845f",
+    "#86634a",
+    "#5e4334"
+  ],
+  "categorical": [
+    "#e8b7c4",
+    "#3b7fae",
+    "#9b6a45",
+    "#d0574e",
+    "#1f1d1a"
+  ],
+  "effects": {
+    "coast_width": 0.7,
+    "border_width": 0.5,
+    "graticule_alpha": 0.9,
+    "graticule_step": 2,
+    "font": "DejaVu Sans",
+    "grain": 0.04
+  },
+  "source": "samples/usgs-topo.jpg (USGS-style topographic sheet, Boise National Forest): sage land, blue water, red grid, pink clearings, brown contour ramp. Set by eye; the photo is glary."
+}

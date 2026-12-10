@@ -1,0 +1,12 @@
+geopandas>=1.0
+matplotlib>=3.11  # 3.11+ shapes Arabic labels
+shapely>=2.0
+pyproj>=3.6
+mapclassify>=2.6
+scikit-learn>=1.4
+pillow>=10
+numpy>=1.26
+pandas>=2.1
+mapbox-earcut>=1.0
+pypdf>=4
+networkx

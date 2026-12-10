@@ -1,0 +1,1013 @@
+{
+ "_note": "Names in English as used by the Mandate government (Survey of Palestine), with Arabic ('ar'). 'pop1944': town population at the end of 1944 (Government of Palestine, Village Statistics 1945), rounded to the nearest hundred; 'outside': towns beyond Palestine, shown without population. 'roads': main roads c. 1943 as waypoint lists (names from 'road_points'), drawn along present-day roads that follow them. 'railways': Palestine Railways and the Hejaz Railway c. 1943 (incl. the Haifa-Beirut line, 1942), as station lists over 'rail_points'; positions approximate (about 1-2 km).",
+ "countries": [
+  "IL",
+  "PS",
+  "JO",
+  "LB",
+  "SY",
+  "EG"
+ ],
+ "seas": [
+  [
+   "Mediterranean Sea",
+   34.05,
+   32.35,
+   "البحر الأبيض المتوسط"
+  ]
+ ],
+ "labels": [
+  {
+   "text": "LEBANON",
+   "lon": 35.45,
+   "lat": 33.38,
+   "style": "territory",
+   "ar": "لبنان"
+  },
+  {
+   "text": "SYRIA",
+   "lon": 36.25,
+   "lat": 33.15,
+   "style": "territory",
+   "ar": "سوريا"
+  },
+  {
+   "text": "TRANSJORDAN",
+   "lon": 36.2,
+   "lat": 31.0,
+   "style": "territory",
+   "ar": "شرق الأردن"
+  },
+  {
+   "text": "EGYPT",
+   "lon": 33.85,
+   "lat": 30.45,
+   "style": "territory",
+   "ar": "مصر"
+  },
+  {
+   "text": "Sinai",
+   "lon": 34.0,
+   "lat": 30.05,
+   "style": "region",
+   "ar": "سيناء"
+  },
+  {
+   "text": "Galilee",
+   "lon": 35.33,
+   "lat": 32.97,
+   "style": "region",
+   "ar": "الجليل"
+  },
+  {
+   "text": "Plain of Esdraelon",
+   "lon": 35.25,
+   "lat": 32.6,
+   "style": "region",
+   "ar": "مرج ابن عامر"
+  },
+  {
+   "text": "Samaria",
+   "lon": 35.2,
+   "lat": 32.15,
+   "style": "region",
+   "ar": "جبل نابلس"
+  },
+  {
+   "text": "Plain of Sharon",
+   "lon": 34.9,
+   "lat": 32.5,
+   "style": "region"
+  },
+  {
+   "text": "Judaea",
+   "lon": 35.1,
+   "lat": 31.45,
+   "style": "region",
+   "ar": "جبل الخليل"
+  },
+  {
+   "text": "Negeb",
+   "lon": 34.85,
+   "lat": 30.75,
+   "style": "region",
+   "ar": "النقب"
+  },
+  {
+   "text": "Wadi Araba",
+   "lon": 35.17,
+   "lat": 30.3,
+   "style": "region",
+   "ar": "وادي عربة"
+  },
+  {
+   "text": "Dead Sea",
+   "lon": 35.5,
+   "lat": 31.5,
+   "style": "water",
+   "ar": "البحر الميت"
+  },
+  {
+   "text": "Sea of Galilee",
+   "lon": 35.59,
+   "lat": 32.82,
+   "style": "water",
+   "ar": "بحيرة طبريا"
+  },
+  {
+   "text": "L. Huleh",
+   "lon": 35.61,
+   "lat": 33.09,
+   "style": "river",
+   "ar": "بحيرة الحولة"
+  },
+  {
+   "text": "R. Jordan",
+   "lon": 35.57,
+   "lat": 32.3,
+   "style": "river",
+   "ar": "نهر الأردن"
+  },
+  {
+   "text": "Bay of Acre",
+   "lon": 35.02,
+   "lat": 32.87,
+   "style": "water",
+   "ar": "خليج عكا"
+  },
+  {
+   "text": "Gulf of Akaba",
+   "lon": 34.96,
+   "lat": 29.44,
+   "style": "water",
+   "ar": "خليج العقبة"
+  }
+ ],
+ "towns": [
+  {
+   "name": "Jerusalem",
+   "label": "Jerusalem",
+   "ar": "القدس",
+   "pop1944": 157100
+  },
+  {
+   "name": "Tel Aviv",
+   "label": "Tel Aviv",
+   "ar": "تل أبيب",
+   "pop1944": 166700,
+   "side": "above"
+  },
+  {
+   "name": "Jaffa",
+   "label": "Jaffa",
+   "ar": "يافا",
+   "pop1944": 94300,
+   "side": "left"
+  },
+  {
+   "name": "Haifa",
+   "label": "Haifa",
+   "ar": "حيفا",
+   "pop1944": 128800
+  },
+  {
+   "name": "Gaza",
+   "label": "Gaza",
+   "ar": "غزة",
+   "pop1944": 34200
+  },
+  {
+   "name": "Nablus",
+   "label": "Nablus",
+   "ar": "نابلس",
+   "pop1944": 23300
+  },
+  {
+   "name": "Hebron",
+   "label": "Hebron",
+   "ar": "الخليل",
+   "pop1944": 24600
+  },
+  {
+   "name": "Lod",
+   "label": "Lydda",
+   "ar": "اللد",
+   "pop1944": 16800,
+   "side": "right"
+  },
+  {
+   "name": "Ramla",
+   "label": "Ramle",
+   "ar": "الرملة",
+   "pop1944": 15200,
+   "side": "right"
+  },
+  {
+   "name": "Acre",
+   "label": "Acre",
+   "ar": "عكا",
+   "pop1944": 12400
+  },
+  {
+   "name": "Nazareth",
+   "label": "Nazareth",
+   "ar": "الناصرة",
+   "pop1944": 14200
+  },
+  {
+   "name": "Safed",
+   "label": "Safad",
+   "ar": "صفد",
+   "pop1944": 11900
+  },
+  {
+   "name": "Tiberias",
+   "label": "Tiberias",
+   "ar": "طبريا",
+   "pop1944": 11300
+  },
+  {
+   "name": "Ashkelon",
+   "label": "Majdal",
+   "near": [
+    34.585,
+    31.668
+   ],
+   "ar": "المجدل",
+   "pop1944": 9900
+  },
+  {
+   "name": "Khan Yunis",
+   "label": "Khan Yunis",
+   "ar": "خان يونس",
+   "pop1944": 11200
+  },
+  {
+   "name": "Beersheba",
+   "label": "Beersheba",
+   "ar": "بئر السبع",
+   "pop1944": 5600
+  },
+  {
+   "name": "Bethlehem",
+   "label": "Bethlehem",
+   "ar": "بيت لحم",
+   "pop1944": 8800
+  },
+  {
+   "name": "Tulkarm",
+   "label": "Tulkarm",
+   "ar": "طولكرم",
+   "pop1944": 8100
+  },
+  {
+   "name": "Beit She'an",
+   "label": "Beisan",
+   "ar": "بيسان",
+   "pop1944": 5200
+  },
+  {
+   "name": "Petah Tikva",
+   "label": "Petah Tiqva",
+   "ar": "بتاح تكفا",
+   "pop1944": 21600
+  },
+  {
+   "name": "Rishon LeZiyyon",
+   "label": "Rishon le Zion",
+   "ar": "ريشون لتسيون",
+   "pop1944": 10600,
+   "side": "below"
+  },
+  {
+   "name": "Rehovot",
+   "label": "Rehovot",
+   "ar": "رحوفوت",
+   "pop1944": 10000,
+   "side": "below"
+  },
+  {
+   "name": "Jenin",
+   "label": "Jenin",
+   "ar": "جنين",
+   "pop1944": 4000
+  },
+  {
+   "name": "Ramallah",
+   "label": "Ramallah",
+   "ar": "رام الله",
+   "pop1944": 5100
+  },
+  {
+   "name": "Jericho",
+   "label": "Jericho",
+   "ar": "أريحا",
+   "pop1944": 3000
+  },
+  {
+   "name": "Netanya",
+   "label": "Nathanya",
+   "ar": "ناتانيا",
+   "pop1944": 5700
+  },
+  {
+   "name": "Hadera",
+   "label": "Hadera",
+   "ar": "الخضيرة",
+   "pop1944": 6400
+  },
+  {
+   "name": "Rafah",
+   "label": "Rafa",
+   "near": [
+    34.25,
+    31.29
+   ],
+   "ar": "رفح",
+   "pop1944": 2200
+  },
+  {
+   "name": "Amman",
+   "label": "Amman",
+   "ar": "عمان",
+   "outside": true
+  },
+  {
+   "name": "As Salt",
+   "label": "Es Salt",
+   "ar": "السلط",
+   "outside": true
+  },
+  {
+   "name": "Irbid",
+   "label": "Irbid",
+   "ar": "إربد",
+   "outside": true
+  },
+  {
+   "name": "Qīr Moāv",
+   "label": "Kerak",
+   "near": [
+    35.7,
+    31.18
+   ],
+   "ar": "الكرك",
+   "outside": true
+  },
+  {
+   "name": "Ma'an",
+   "label": "Ma'an",
+   "ar": "معان",
+   "outside": true
+  },
+  {
+   "name": "Aqaba",
+   "label": "Akaba",
+   "ar": "العقبة",
+   "outside": true
+  },
+  {
+   "name": "Arish",
+   "label": "El Arish",
+   "ar": "العريش",
+   "outside": true
+  },
+  {
+   "name": "Tyre",
+   "label": "Tyre",
+   "ar": "صور",
+   "outside": true
+  },
+  {
+   "name": "Quneitra",
+   "label": "Kuneitra",
+   "ar": "القنيطرة",
+   "outside": true
+  }
+ ],
+ "capes": [
+  {
+   "name": "Rosh Hanikra",
+   "label": "Ras en Naqura",
+   "ar": "رأس الناقورة"
+  }
+ ],
+ "peaks": [
+  {
+   "name": "Mount Hermon",
+   "label": "Mt. Hermon",
+   "near": [
+    35.86,
+    33.41
+   ],
+   "ar": "جبل الشيخ"
+  },
+  {
+   "name": "Har Meron",
+   "label": "Jebel Jarmaq",
+   "ar": "جبل الجرمق",
+   "priority": 2.5
+  },
+  {
+   "name": "Mount Tabor",
+   "label": "Mount Tabor",
+   "ar": "جبل الطور",
+   "priority": 2.5
+  },
+  {
+   "name": "Mount Carmel",
+   "label": "Mount Carmel",
+   "near": [
+    35.05,
+    32.73
+   ],
+   "ar": "جبل الكرمل"
+  },
+  {
+   "name": "Jabal aţ Ţūr",
+   "label": "Mt. Gerizim",
+   "near": [
+    35.27,
+    32.2
+   ],
+   "ar": "جبل جرزيم",
+   "priority": 2.5
+  }
+ ],
+ "road_points": {
+  "Tyre": [
+   35.19,
+   33.27
+  ],
+  "Naqura": [
+   35.1,
+   33.09
+  ],
+  "Acre": [
+   35.08,
+   32.93
+  ],
+  "Haifa": [
+   35.0,
+   32.81
+  ],
+  "Hadera": [
+   34.9,
+   32.44
+  ],
+  "Nathanya": [
+   34.86,
+   32.33
+  ],
+  "TelAviv": [
+   34.78,
+   32.08
+  ],
+  "Jaffa": [
+   34.75,
+   32.05
+  ],
+  "Lydda": [
+   34.89,
+   31.95
+  ],
+  "Ramle": [
+   34.86,
+   31.93
+  ],
+  "Latrun": [
+   34.98,
+   31.84
+  ],
+  "Jerusalem": [
+   35.22,
+   31.77
+  ],
+  "Yibna": [
+   34.74,
+   31.87
+  ],
+  "Majdal": [
+   34.585,
+   31.668
+  ],
+  "Gaza": [
+   34.47,
+   31.5
+  ],
+  "KhanYunis": [
+   34.31,
+   31.34
+  ],
+  "Rafa": [
+   34.24,
+   31.29
+  ],
+  "Arish": [
+   33.8,
+   31.13
+  ],
+  "Beersheba": [
+   34.79,
+   31.25
+  ],
+  "Bethlehem": [
+   35.2,
+   31.7
+  ],
+  "Hebron": [
+   35.09,
+   31.53
+  ],
+  "Ramallah": [
+   35.2,
+   31.9
+  ],
+  "Nablus": [
+   35.25,
+   32.22
+  ],
+  "Jenin": [
+   35.3,
+   32.46
+  ],
+  "Afula": [
+   35.29,
+   32.61
+  ],
+  "Nazareth": [
+   35.3,
+   32.7
+  ],
+  "Tiberias": [
+   35.53,
+   32.79
+  ],
+  "RoshPinna": [
+   35.54,
+   32.97
+  ],
+  "Metulla": [
+   35.57,
+   33.28
+  ],
+  "Tulkarm": [
+   35.03,
+   32.31
+  ],
+  "Beisan": [
+   35.5,
+   32.5
+  ],
+  "Safad": [
+   35.5,
+   32.96
+  ],
+  "Jericho": [
+   35.45,
+   31.87
+  ],
+  "Allenby": [
+   35.54,
+   31.87
+  ],
+  "Salt": [
+   35.73,
+   32.04
+  ],
+  "Amman": [
+   35.95,
+   31.96
+  ],
+  "Irbid": [
+   35.85,
+   32.56
+  ],
+  "Jerash": [
+   35.89,
+   32.28
+  ],
+  "Banat": [
+   35.63,
+   33.01
+  ],
+  "Kuneitra": [
+   35.82,
+   33.13
+  ]
+ },
+ "roads": [
+  [
+   "Tyre",
+   "Naqura",
+   "Acre",
+   "Haifa"
+  ],
+  [
+   "Haifa",
+   "Hadera",
+   "Nathanya",
+   "TelAviv",
+   "Jaffa"
+  ],
+  [
+   "Jaffa",
+   "Lydda",
+   "Ramle",
+   "Latrun",
+   "Jerusalem"
+  ],
+  [
+   "Ramle",
+   "Yibna",
+   "Majdal",
+   "Gaza",
+   "KhanYunis",
+   "Rafa",
+   "Arish"
+  ],
+  [
+   "Gaza",
+   "Beersheba"
+  ],
+  [
+   "Jerusalem",
+   "Bethlehem",
+   "Hebron",
+   "Beersheba"
+  ],
+  [
+   "Jerusalem",
+   "Ramallah",
+   "Nablus",
+   "Jenin",
+   "Afula",
+   "Nazareth",
+   "Tiberias",
+   "RoshPinna",
+   "Metulla"
+  ],
+  [
+   "Nablus",
+   "Tulkarm"
+  ],
+  [
+   "Haifa",
+   "Afula",
+   "Beisan"
+  ],
+  [
+   "Acre",
+   "Safad",
+   "RoshPinna"
+  ],
+  [
+   "Jerusalem",
+   "Jericho",
+   "Allenby",
+   "Salt",
+   "Amman"
+  ],
+  [
+   "RoshPinna",
+   "Banat",
+   "Kuneitra"
+  ],
+  [
+   "Amman",
+   "Jerash",
+   "Irbid"
+  ]
+ ],
+ "rail_points": {
+  "Haifa": [
+   35.01,
+   32.812
+  ],
+  "Atlit": [
+   34.945,
+   32.69
+  ],
+  "Binyamina": [
+   34.95,
+   32.52
+  ],
+  "Hadera East": [
+   34.94,
+   32.44
+  ],
+  "Qaqun": [
+   35.0,
+   32.37
+  ],
+  "Tulkarm": [
+   35.02,
+   32.31
+  ],
+  "Qalqilya": [
+   34.98,
+   32.19
+  ],
+  "Ras el Ain": [
+   34.93,
+   32.1
+  ],
+  "Lydda": [
+   34.877,
+   31.946
+  ],
+  "Ramle": [
+   34.873,
+   31.928
+  ],
+  "Wadi es Sarar": [
+   34.9,
+   31.82
+  ],
+  "Artuf": [
+   34.99,
+   31.77
+  ],
+  "Deir esh Sheikh": [
+   35.05,
+   31.75
+  ],
+  "Bittir": [
+   35.13,
+   31.73
+  ],
+  "Jerusalem": [
+   35.226,
+   31.765
+  ],
+  "Jaffa": [
+   34.752,
+   32.05
+  ],
+  "Yibna": [
+   34.745,
+   31.865
+  ],
+  "Isdud": [
+   34.66,
+   31.75
+  ],
+  "Majdal": [
+   34.59,
+   31.66
+  ],
+  "Gaza": [
+   34.465,
+   31.505
+  ],
+  "Deir el Balah": [
+   34.35,
+   31.42
+  ],
+  "Khan Yunis": [
+   34.305,
+   31.345
+  ],
+  "Rafa": [
+   34.25,
+   31.29
+  ],
+  "El Arish": [
+   33.81,
+   31.12
+  ],
+  "Mazar": [
+   33.36,
+   31.05
+  ],
+  "Balad esh Sheikh": [
+   35.05,
+   32.77
+  ],
+  "Tel esh Shamam": [
+   35.15,
+   32.68
+  ],
+  "Afula": [
+   35.29,
+   32.61
+  ],
+  "Shatta": [
+   35.42,
+   32.55
+  ],
+  "Beisan": [
+   35.5,
+   32.5
+  ],
+  "Jisr el Majami": [
+   35.56,
+   32.62
+  ],
+  "Samakh": [
+   35.58,
+   32.71
+  ],
+  "El Hamma": [
+   35.67,
+   32.69
+  ],
+  "Wadi Khalid": [
+   35.82,
+   32.74
+  ],
+  "Zeizun": [
+   35.93,
+   32.71
+  ],
+  "Deraa": [
+   36.1,
+   32.62
+  ],
+  "Acre": [
+   35.088,
+   32.925
+  ],
+  "Nahariya": [
+   35.105,
+   33.005
+  ],
+  "Ras en Naqura": [
+   35.113,
+   33.09
+  ],
+  "Tyre": [
+   35.21,
+   33.268
+  ],
+  "Sidon side": [
+   35.281,
+   33.45
+  ],
+  "Ghabagheb": [
+   36.23,
+   33.19
+  ],
+  "Kiswe side": [
+   36.24,
+   33.45
+  ],
+  "Mafraq": [
+   36.21,
+   32.34
+  ],
+  "Zarqa": [
+   36.09,
+   32.07
+  ],
+  "Amman": [
+   35.96,
+   31.95
+  ],
+  "Qasr": [
+   35.97,
+   31.8
+  ],
+  "Jiza": [
+   35.96,
+   31.7
+  ],
+  "Qatrana": [
+   36.04,
+   31.25
+  ],
+  "Hasa": [
+   35.98,
+   30.83
+  ],
+  "Jurf ed Darawish": [
+   35.86,
+   30.7
+  ],
+  "Ma'an": [
+   35.74,
+   30.19
+  ],
+  "Batn el Ghul": [
+   35.95,
+   29.85
+  ],
+  "Hejaz south": [
+   36.1,
+   29.62
+  ],
+  "Kishon": [
+   35.045,
+   32.797
+  ],
+  "Kiryat Motzkin": [
+   35.078,
+   32.835
+  ],
+  "Bayyada": [
+   35.163,
+   33.15
+  ],
+  "Bat Galim": [
+   34.985,
+   32.825
+  ],
+  "Carmel Cape": [
+   34.968,
+   32.815
+  ],
+  "Tirat Carmel": [
+   34.958,
+   32.765
+  ],
+  "Qasmiye": [
+   35.199,
+   33.2
+  ],
+  "Ras el Ain (Tyre)": [
+   35.214,
+   33.235
+  ]
+ },
+ "railways": [
+  [
+   "Haifa",
+   "Bat Galim",
+   "Carmel Cape",
+   "Tirat Carmel",
+   "Atlit",
+   "Binyamina",
+   "Hadera East",
+   "Qaqun",
+   "Tulkarm",
+   "Qalqilya",
+   "Ras el Ain",
+   "Lydda"
+  ],
+  [
+   "Jaffa",
+   "Lydda",
+   "Ramle",
+   "Wadi es Sarar",
+   "Artuf",
+   "Deir esh Sheikh",
+   "Bittir",
+   "Jerusalem"
+  ],
+  [
+   "Lydda",
+   "Yibna",
+   "Isdud",
+   "Majdal",
+   "Gaza",
+   "Deir el Balah",
+   "Khan Yunis",
+   "Rafa",
+   "El Arish",
+   "Mazar"
+  ],
+  [
+   "Haifa",
+   "Balad esh Sheikh",
+   "Tel esh Shamam",
+   "Afula",
+   "Shatta",
+   "Beisan",
+   "Jisr el Majami",
+   "Samakh",
+   "El Hamma",
+   "Wadi Khalid",
+   "Zeizun",
+   "Deraa"
+  ],
+  [
+   "Haifa",
+   "Kishon",
+   "Kiryat Motzkin",
+   "Acre",
+   "Nahariya",
+   "Ras en Naqura",
+   "Bayyada",
+   "Qasmiye",
+   "Ras el Ain (Tyre)",
+   "Tyre",
+   "Sidon side"
+  ],
+  [
+   "Kiswe side",
+   "Ghabagheb",
+   "Deraa",
+   "Mafraq",
+   "Zarqa",
+   "Amman",
+   "Qasr",
+   "Jiza",
+   "Qatrana",
+   "Hasa",
+   "Jurf ed Darawish",
+   "Ma'an",
+   "Batn el Ghul",
+   "Hejaz south"
+  ]
+ ]
+}

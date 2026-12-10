@@ -1,0 +1,39 @@
+{
+  "name": "dutch-atlas",
+  "background": "#f2eedf",
+  "water": "#bcd9e4",
+  "land": "#9cc46c",
+  "context": "#c9ddb0",
+  "border": "#d9584a",
+  "coast": "#3a5a6a",
+  "graticule": "#8d9aa0",
+  "text": "#2a2118",
+  "nodata": "#e3e3d6",
+  "ramp": [
+    "#8fc06a",
+    "#b5d27c",
+    "#e4e29c",
+    "#ecc77a",
+    "#dc9a55",
+    "#b86a3a",
+    "#7a4325"
+  ],
+  "categorical": [
+    "#d9584a",
+    "#8fc06a",
+    "#dc9a55",
+    "#7a4325",
+    "#3a7ca5",
+    "#c9a227"
+  ],
+  "effects": {
+    "water_lines": 3,
+    "coast_width": 0.6,
+    "border_width": 0.6,
+    "graticule_alpha": 0.6,
+    "graticule_step": 5,
+    "font": "DejaVu Serif",
+    "grain": 0.03
+  },
+  "source": "samples/dutch-atlas.jpg (Dutch school atlas, 'Duitsland'): hypsometric tints green \u2192 yellow \u2192 orange \u2192 brown, pale blue sea, red borders, serif lettering. Hues from extraction, saturation restored by eye (photo is dim)."
+}

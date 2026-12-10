@@ -1,0 +1,8 @@
+out/
+__pycache__/
+*.pyc
+data/basemap.gpkg
+data/tiles/
+data/gazetteer/
+data/osm/
+data/naturalearth/
