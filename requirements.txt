@@ -1,5 +1,5 @@
 geopandas>=1.0
-matplotlib>=3.8
+matplotlib>=3.11  # 3.11+ shapes Arabic labels
 shapely>=2.0
 pyproj>=3.6
 mapclassify>=2.6
