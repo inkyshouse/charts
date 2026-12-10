@@ -9,8 +9,8 @@ URL = "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_roads.zip"
 ATTRIBUTION = "Roads: Natural Earth"
 
 
-def load_roads(bbox):
-    """Roads inside a lon/lat bbox, in Web Mercator, with a 'cls' of major / road / ferry."""
+def load_roads(bbox, crs=3857):
+    """Roads inside a lon/lat bbox, projected to `crs`, with a 'cls' of major / road / ferry."""
     import geopandas as gpd
     if not NE.exists():
         import requests
@@ -28,7 +28,7 @@ def load_roads(bbox):
     g.loc[g["type"] == "Ferry Route", "cls"] = "ferry"
     g["ref"] = g["name"].fillna(g["label"]).fillna("").astype(str).str.strip()
     g.loc[g["cls"] == "ferry", "ref"] = ""
-    return g.to_crs(3857)
+    return g.to_crs(crs)
 
 
 def draw_roads(ax, roads, style, paper):

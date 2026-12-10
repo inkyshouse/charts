@@ -154,3 +154,39 @@ def dem_filled(bbox, z=None, target_px=2600, coarse_drop=3, max_tiles=260, max_z
     bogus = (hi > 0.5) & (coarse < -40)
     out[bogus] = coarse[bogus]
     return out, ext, z
+
+
+def hillshade_grid(elev, px, azimuth=315, altitude=45, z_factor=1.0):
+    """Lambertian hillshade on a conformal grid with square pixels of `px` ground metres."""
+    gy, gx = np.gradient((elev * z_factor).astype(np.float32))
+    gx = gx / px
+    gy = -gy / px                                      # rows run north -> south
+    az, alt = np.radians(azimuth), np.radians(altitude)
+    lx, ly, lz = np.sin(az) * np.cos(alt), np.cos(az) * np.cos(alt), np.sin(alt)
+    shade = (-gx * lx - gy * ly + lz) / np.sqrt(1 + gx ** 2 + gy ** 2)
+    return np.clip(shade, 0, 1)
+
+
+def warp_merc(elev, ext, to_merc, out_ext, px, chunk=512):
+    """Resample a Web Mercator grid onto a projected grid (bilinear).
+
+    to_merc: pyproj Transformer from the target CRS to EPSG:3857. out_ext: target
+    (xmin, xmax, ymin, ymax) in metres; px: target pixel size in metres.
+    """
+    from scipy.ndimage import map_coordinates
+    xmin, xmax, ymin, ymax = out_ext
+    w = int(round((xmax - xmin) / px))
+    h = int(round((ymax - ymin) / px))
+    mx0, mx1, my0, my1 = ext
+    H, W = elev.shape
+    xs = xmin + (np.arange(w) + 0.5) * (xmax - xmin) / w
+    out = np.empty((h, w), np.float32)
+    for r0 in range(0, h, chunk):
+        r1 = min(h, r0 + chunk)
+        ys = ymax - (np.arange(r0, r1) + 0.5) * (ymax - ymin) / h
+        X, Y = np.meshgrid(xs, ys)
+        mx, my = to_merc.transform(X, Y)
+        cols = (mx - mx0) / (mx1 - mx0) * W - 0.5
+        rows = (my1 - my) / (my1 - my0) * H - 0.5
+        out[r0:r1] = map_coordinates(elev, [rows, cols], order=1, mode="nearest")
+    return out

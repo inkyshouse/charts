@@ -107,15 +107,17 @@ python -m mapkit chart "Faroe Islands" --bbox -7.8 61.3 -6.2 62.45   # any area,
 ```
 
 Sheets: `nova-scotia`, `iceland`, `kerguelen`. Every sheet shares one design so the set reads
-as a series: Mercator (as on sea charts), a common frame aspect, the same tints, contour
-intervals and legend. Each sheet has:
+as a series: a Lambert conformal conic projection fitted to each sheet (standard parallels
+at 1/6 and 5/6 of its latitude span; Iceland uses its national ISN93 parameters), so shapes
+are true and the scale bars hold to within 0.1% everywhere on the sheet. Also a common frame
+aspect, the same tints, contour intervals and legend. Each sheet has:
 
 - muted height and depth tints under a hillshade (`palettes/nautical.json` → `relief`)
 - brown contours every 100 m with labelled 500 m index contours, and blue depth contours
 - soundings sampled from the depth grid (italic, as on charts; not for navigation)
 - a chart border barred in degrees and minutes, a locator globe in the lower-right corner
   (orthographic, centred on the sheet, its extent outlined in magenta), and nautical-mile
-  and kilometre scale bars (true at the sheet's central latitude)
+  and kilometre scale bars
 
 Place names: `places/<sheet>.json` lists which features to name (towns, water, capes,
 regions, peaks, ice, islands, lakes, plus sea names with an approximate position). GeoNames

@@ -1,6 +1,7 @@
 """Nautical-style relief charts: one consistent sheet design for a series of islands.
 
-Mercator (as on sea charts), muted hypsometric + bathymetric tints over hillshade,
+Lambert conformal conic fitted to each sheet (true shapes, scale true to well under 1%),
+muted hypsometric + bathymetric tints over hillshade,
 land and depth contours, sampled soundings, a chart border ticked in degrees and
 minutes, a locator globe and nautical-mile scale. Every sheet in a series uses the
 same tints, contour intervals and legend, so sheets can be compared directly.
@@ -21,7 +22,7 @@ from matplotlib.patches import Circle, Rectangle
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from .palette import load_palette
-from .relief import ATTRIBUTION, dem_filled, hillshade, inv_merc, merc
+from .relief import ATTRIBUTION, dem_filled, hillshade_grid, warp_merc
 
 # name -> (title, subtitle, bbox lon0, lat0, lon1, lat1)
 ISLANDS = {
@@ -30,6 +31,8 @@ ISLANDS = {
     "kerguelen": ("Kerguelen Islands", "Îles Kerguelen", (68.55, -50.05, 70.65, -48.5)),
 }
 SERIES = ["nova-scotia", "iceland", "kerguelen"]
+# projection overrides: Iceland uses its national LCC parallels (ISN93, EPSG:3057)
+PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
 FRAME_ASPECT = 0.82            # map height / width, shared by every sheet in the series
 NM = 1852.0
 
@@ -37,20 +40,65 @@ DEFAULT_RELIEF = load_palette("nautical")["relief"]
 
 
 # ---------------------------------------------------------------- helpers
-def fit_aspect(bbox, aspect=FRAME_ASPECT):
-    """Grow a lon/lat box (in Mercator) to the series' frame aspect, centred."""
-    lon0, lat0, lon1, lat1 = bbox
-    x0, y0 = merc(lon0, lat0)
-    x1, y1 = merc(lon1, lat1)
-    w, h = x1 - x0, y1 - y0
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    if h / w < aspect:
-        h = w * aspect
-    else:
-        w = h / aspect
-    a0, b0 = inv_merc(cx - w / 2, cy - h / 2)
-    a1, b1 = inv_merc(cx + w / 2, cy + h / 2)
-    return float(a0), float(b0), float(a1), float(b1)
+class Sheet:
+    """The sheet's map frame in a Lambert conformal conic projection fitted to the area.
+
+    Standard parallels sit at 1/6 and 5/6 of the area's latitude span (the classic rule),
+    unless PROJ overrides them. The frame is the area's projected bounds grown to `aspect`.
+    """
+
+    def __init__(self, bbox, aspect, params=None):
+        from pyproj import CRS, Transformer
+        lon0, lat0, lon1, lat1 = bbox
+        span = lat1 - lat0
+        p = dict(lat_1=lat0 + span / 6, lat_2=lat1 - span / 6, lat_0=(lat0 + lat1) / 2, lon_0=(lon0 + lon1) / 2)
+        p.update(params or {})
+        self.params = p
+        self.crs = CRS.from_proj4(f"+proj=lcc +lat_1={p['lat_1']} +lat_2={p['lat_2']} +lat_0={p['lat_0']} "
+                                  f"+lon_0={p['lon_0']} +ellps=WGS84 +units=m +no_defs")
+        self.fwd_t = Transformer.from_crs(4326, self.crs, always_xy=True)
+        self.inv_t = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        self.to_merc = Transformer.from_crs(self.crs, 3857, always_xy=True)
+        ring = self._ll_ring(bbox)
+        xs, ys = self.fwd_t.transform(*zip(*ring))
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        w, h = x1 - x0, y1 - y0
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if h / w < aspect:
+            h = w * aspect
+        else:
+            w = h / aspect
+        self.ext = (cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2)
+        # lon/lat bounds of the frame (for fetching data), from its densified edge
+        lo, la = self.inv_t.transform(*zip(*self.frame_xy(200)))
+        self.ll = (min(lo), min(la), max(lo), max(la))
+        self.lat_c = self.inv_t.transform(cx, cy)[1]
+
+    @staticmethod
+    def _ll_ring(b, n=60):
+        lon0, lat0, lon1, lat1 = b
+        return ([(x, lat0) for x in np.linspace(lon0, lon1, n)] + [(lon1, y) for y in np.linspace(lat0, lat1, n)]
+                + [(x, lat1) for x in np.linspace(lon1, lon0, n)] + [(lon0, y) for y in np.linspace(lat1, lat0, n)])
+
+    def frame_xy(self, n=60):
+        x0, x1, y0, y1 = self.ext
+        return ([(x, y0) for x in np.linspace(x0, x1, n)] + [(x1, y) for y in np.linspace(y0, y1, n)]
+                + [(x, y1) for x in np.linspace(x1, x0, n)] + [(x0, y) for y in np.linspace(y1, y0, n)])
+
+    def frame_ll(self, n=60):
+        return list(zip(*self.inv_t.transform(*zip(*self.frame_xy(n)))))
+
+    def fwd(self, lon, lat):
+        return self.fwd_t.transform(lon, lat)
+
+    def scale_range(self):
+        """Min and max point scale factor over the frame."""
+        from pyproj import Proj
+        x0, x1, y0, y1 = self.ext
+        X, Y = np.meshgrid(np.linspace(x0, x1, 25), np.linspace(y0, y1, 25))
+        lo, la = self.inv_t.transform(X, Y)
+        f = Proj(self.crs).get_factors(lo.ravel(), la.ravel())
+        return float(np.min(f.meridional_scale)), float(np.max(f.meridional_scale))
 
 
 def _ramp(values, stops):
@@ -128,22 +176,28 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if page:
         width = DESIGN_W
         H_page = DESIGN_W * page[1] / page[0]
-        bbox = fit_aspect(bbox or box0, (H_page - T - B) / (width - L - Rm))
+        aspect = (H_page - T - B) / (width - L - Rm)
     else:
-        bbox = fit_aspect(bbox or box0)
+        aspect = FRAME_ASPECT
+    geo = Sheet(bbox or box0, aspect, PROJ.get(name) if not bbox else None)
+    bbox = geo.ll                                 # lon/lat bounds of the frame, for data
+    lat_c = geo.lat_c
 
-    elev, ext, zoom = dem_filled(bbox, target_px=dem_px, max_tiles=1200)
-    elev = elev.astype(np.float32)
+    # elevation: fetch in Web Mercator, warp onto the sheet's Lambert grid at the same resolution
+    elev_m, ext_m, zoom = dem_filled(bbox, target_px=dem_px, max_tiles=1200)
+    px = (ext_m[1] - ext_m[0]) / elev_m.shape[1] * math.cos(math.radians(lat_c))
+    ext = geo.ext
+    elev = warp_merc(elev_m, ext_m, geo.to_merc, ext, px)
+    del elev_m
     sig = max(1.0, elev.shape[1] / 3000)      # keep smoothing constant in map terms
     xmin, xmax, ymin, ymax = ext
     land = elev > 0
-    lat_c = (bbox[1] + bbox[3]) / 2
 
     # ---- relief image: tints x hillshade
     rgb = np.where(land[..., None], _ramp(elev, rel["land_stops"]), _ramp(elev, rel["sea_stops"]))
     flat = math.sin(math.radians(45))
-    hs_l = hillshade(elev, ext, z_factor=rel["z_land"]) / flat
-    hs_s = hillshade(gaussian_filter(elev, 1.5 * sig), ext, z_factor=rel["z_sea"]) / flat
+    hs_l = hillshade_grid(elev, px, z_factor=rel["z_land"]) / flat
+    hs_s = hillshade_grid(gaussian_filter(elev, 1.5 * sig), px, z_factor=rel["z_sea"]) / flat
     k = np.where(land, rel["hillshade_land"], rel["hillshade_sea"])
     m = np.where(land, hs_l, hs_s)
     shade = 1 + k * (np.clip(m, 0, 1.25) - 1)
@@ -163,7 +217,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     ax.set_ylim(ymin, ymax)
     per_in = (xmax - xmin) / mw              # data units per inch
 
-    # ---- contours (on a lightly smoothed surface; coordinates in Mercator metres)
+    # ---- contours (on a lightly smoothed surface; coordinates in projected metres)
     h, w = elev.shape
     X = np.linspace(xmin, xmax, w)
     Y = np.linspace(ymax, ymin, h)
@@ -198,24 +252,25 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     maj_lon, min_lon = _ticks(lon0, lon1)
     maj_lat, min_lat = _ticks(lat0, lat1)
     major = max(maj_lon, maj_lat)
-    for _, lo in _frange(lon0, lon1, major):
-        x, _y = merc(lo, 0)
-        ax.plot([x, x], [ymin, ymax], color=ink, lw=0.3, alpha=0.35, zorder=5)
-    for _, la in _frange(lat0, lat1, major):
-        _x, y = merc(0, la)
-        ax.plot([xmin, xmax], [y, y], color=ink, lw=0.3, alpha=0.35, zorder=5)
+    pad = 1.0
+    for _, lo in _frange(lon0 - pad, lon1 + pad, major):
+        x, y = geo.fwd(np.full(200, lo), np.linspace(lat0 - pad, lat1 + pad, 200))
+        ax.plot(x, y, color=ink, lw=0.3, alpha=0.35, zorder=5)
+    for _, la in _frange(lat0 - pad, lat1 + pad, major):
+        x, y = geo.fwd(np.linspace(lon0 - pad, lon1 + pad, 400), np.full(400, la))
+        ax.plot(x, y, color=ink, lw=0.3, alpha=0.35, zorder=5)
 
     # ---- locator globe, lower-right corner of the map
     globe_r_in = 0.85
     rcx = xmax - (globe_r_in + 0.28) * per_in
     rcy = ymin + (globe_r_in + 0.28) * per_in
-    _globe(ax, rcx, rcy, globe_r_in * per_in, bbox, pal, rel, ink, paper)
+    _globe(ax, rcx, rcy, globe_r_in * per_in, geo, pal, rel, ink, paper)
     clear_r = globe_r_in * 1.08 + 0.06              # inches kept free of labels and soundings
 
     # ---- main roads and ferries (Natural Earth)
     from .roads import draw_roads, load_roads
     road_style = {"road_color": rel.get("road_color", "#8c4b3a"), "ferry_color": rel.get("ferry_color", "#4f7f94")}
-    roads = load_roads(bbox) if roads_on else None
+    roads = load_roads(bbox, geo.crs) if roads_on else None
     draw_roads(ax, roads, road_style, paper)
     has_roads = roads is not None and len(roads) > 0
 
@@ -228,7 +283,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         rr = clear_r * per_in
         (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr)])
         label_boxes, peaks_xy = draw_places(
-            fig, ax, places, land, ext, merc, [Bbox([[a0, b0], [a1, b1]])], font, ink, paper,
+            fig, ax, places, land, ext, geo.fwd, [Bbox([[a0, b0], [a1, b1]])], font, ink, paper,
             rel.get("label_water", "#3d6a80"), rel.get("label_ice", "#5f8496"))
         if missing:
             print(f"  {name}: not found in GeoNames: {', '.join(missing)}")
@@ -280,7 +335,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
                 va="center", zorder=6, path_effects=[pe.withStroke(linewidth=1.6, foreground=paper, alpha=0.8)])
 
     # ---- chart border with degree/minute bars
-    _border(ax, bbox, (xmin, xmax, ymin, ymax), per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat)
+    _border(ax, geo, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat)
 
     # ---- title block
     fig.text(L / width, 1 - 0.55 / H, title.upper(), fontsize=24, family=font, color=ink, va="center",
@@ -298,11 +353,14 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     _legend(fig, width, H, L, rel, ink, paper, font, labels)
     if has_roads:
         _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
-    _scale(fig, width, H, Rm, per_in, lat_c, ink, paper, font)
+    _scale(fig, width, H, Rm, per_in, ink, paper, font)
+    kmin, kmax = geo.scale_range()
+    p = geo.params
     fig.text(L / width, 0.32 / H,
-             f"Mercator projection, WGS 84; scale true at {abs(lat_c):.0f}°{'N' if lat_c >= 0 else 'S'}. "
-             f"Heights and depths in metres. Contours every {step} m (index {idx} m). "
-             "Soundings are sampled from gridded bathymetry: not for navigation.",
+             f"Lambert conformal conic projection, standard parallels {_dm(p['lat_1'], 'N', 'S', 1)} and "
+             f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the bars "
+             f"everywhere on the sheet. Heights and depths in metres. Contours every {step} m (index {idx} m). "
+             "Soundings sampled from gridded bathymetry: not for navigation.",
              fontsize=6.5, family=font, color=ink, alpha=0.8)
     credit = ATTRIBUTION + f" (zoom {zoom})."
     if labels:
@@ -325,10 +383,9 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     outs = _export(fig, Path(out_path), page, dpi, formats or ["pdf", "png"], paper)
     plt.close(fig)
     return ", ".join(str(o) for o in outs)
-    return out_path
 
 
-def _globe(ax, cx, cy, R, bbox, pal, rel, ink, paper):
+def _globe(ax, cx, cy, R, geo, pal, rel, ink, paper):
     """Orthographic locator globe centred on the sheet, drawn into the map at (cx, cy), radius R."""
     import geopandas as gpd
     from pyproj import Transformer
@@ -336,8 +393,7 @@ def _globe(ax, cx, cy, R, bbox, pal, rel, ink, paper):
     from shapely.geometry import Polygon as SPoly
     from .render import _to_ortho, load_layer
 
-    lon0, lat0, lon1, lat1 = bbox
-    clon, clat = (lon0 + lon1) / 2, (lat0 + lat1) / 2
+    clon, clat = geo.inv_t.transform((geo.ext[0] + geo.ext[1]) / 2, (geo.ext[2] + geo.ext[3]) / 2)
     RE = 6_371_000.0
     k = R / RE
     fit = [k, 0, 0, k, cx, cy]                       # ortho metres -> map data units
@@ -366,10 +422,7 @@ def _globe(ax, cx, cy, R, bbox, pal, rel, ink, paper):
         ax.plot(x, y, color=ink, lw=0.25, alpha=0.35, zorder=z + 0.2)
 
     # the sheet's extent
-    n = 40
-    ring = ([(x, lat0) for x in np.linspace(lon0, lon1, n)] + [(lon1, y) for y in np.linspace(lat0, lat1, n)]
-            + [(x, lat1) for x in np.linspace(lon1, lon0, n)] + [(lon0, y) for y in np.linspace(lat1, lat0, n)])
-    xs, ys = tr.transform(*zip(*ring))
+    xs, ys = tr.transform(*zip(*geo.frame_ll(40)))
     poly = affine_transform(SPoly(zip(xs, ys)), fit)
     gpd.GeoSeries([poly]).plot(ax=ax, facecolor=color, alpha=0.3, edgecolor="none", zorder=z + 0.3)
     gpd.GeoSeries([poly.exterior]).plot(ax=ax, color=color, linewidth=1.1, zorder=z + 0.4)
@@ -380,9 +433,10 @@ def _globe(ax, cx, cy, R, bbox, pal, rel, ink, paper):
     ax.add_patch(Circle((cx, cy), R, fill=False, ec=ink, lw=0.8, zorder=z + 0.5))
 
 
-def _border(ax, bbox, ext, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat):
-    xmin, xmax, ymin, ymax = ext
-    lon0, lat0, lon1, lat1 = bbox
+def _border(ax, geo, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat):
+    """Neatline with degree/minute bars: longitude along top and bottom, latitude along the sides,
+    at the points where each meridian / parallel actually crosses that edge."""
+    xmin, xmax, ymin, ymax = geo.ext
     g0, g1 = 0.05 * per_in, 0.13 * per_in        # bar band, outside the neatline
     kw = dict(clip_on=False, zorder=10)
     ax.add_patch(Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fill=False, ec=ink, lw=0.8, **kw))
@@ -390,36 +444,40 @@ def _border(ax, bbox, ext, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, 
                            fill=False, ec=ink, lw=1.0, **kw))
     ax.add_patch(Rectangle((xmin - g0, ymin - g0), xmax - xmin + 2 * g0, ymax - ymin + 2 * g0,
                            fill=False, ec=ink, lw=0.4, **kw))
-    # lon bars (top and bottom)
-    xs = [(k, merc(v, 0)[0]) for k, v in _frange(lon0 - 1, lon1 + 1, min_lon)]
-    for (k, a), (_, b) in zip(xs, xs[1:]):
-        a, b = max(a, xmin - g0), min(b, xmax + g0)
-        if b <= a or k % 2:
-            continue
-        for y in (ymin - g1, ymax + g0):
-            ax.add_patch(Rectangle((a, y), b - a, g1 - g0, fc=ink, lw=0, **kw))
-    ys = [(k, merc(0, v)[1]) for k, v in _frange(lat0 - 1, lat1 + 1, min_lat)]
-    for (k, a), (_, b) in zip(ys, ys[1:]):
-        a, b = max(a, ymin - g0), min(b, ymax + g0)
-        if b <= a or k % 2:
-            continue
-        for x in (xmin - g1, xmax + g0):
-            ax.add_patch(Rectangle((x, a), g1 - g0, b - a, fc=ink, lw=0, **kw))
+    n = 2000
     lab = dict(fontsize=7, color=ink, family=font, clip_on=False, zorder=10)
-    for _, v in _frange(lon0, lon1, maj_lon):
-        x = merc(v, 0)[0]
-        if xmin + 0.2 * per_in < x < xmax - 0.2 * per_in:
-            s = _dm(v, "E", "W", maj_lon)
-            ax.text(x, ymin - g1 - 0.05 * per_in, s, ha="center", va="top", **lab)
-            ax.text(x, ymax + g1 + 0.05 * per_in, s, ha="center", va="bottom", **lab)
-    for _, v in _frange(lat0, lat1, maj_lat):
-        y = merc(0, v)[1]
-        if ymin + 0.2 * per_in < y < ymax - 0.2 * per_in:
-            s = _dm(v, "N", "S", maj_lat)
-            ax.text(xmin - g1 - 0.05 * per_in, y, s, rotation=90, rotation_mode="anchor",
-                    ha="center", va="bottom", **lab)
-            ax.text(xmax + g1 + 0.05 * per_in, y, s, rotation=-90, rotation_mode="anchor",
-                    ha="center", va="bottom", **lab)
+
+    def crossings(coord_vals, pos_vals, step):
+        """Positions along an edge where the coordinate passes each multiple of `step` minutes."""
+        lo, hi = float(np.min(coord_vals)), float(np.max(coord_vals))
+        order = np.argsort(coord_vals)
+        return [(k, float(np.interp(v, coord_vals[order], pos_vals[order]))) for k, v in _frange(lo, hi, step)]
+
+    def bars(cross, edge_lo, edge_hi, draw):
+        pts = [(None, edge_lo)] + cross + [(None, edge_hi)]
+        for (k, a), (k2, b) in zip(pts, pts[1:]):
+            kk = k if k is not None else (k2 - 1 if k2 is not None else 0)
+            if kk % 2 == 0 and b > a:
+                draw(a, b)
+
+    xs = np.linspace(xmin, xmax, n)
+    for y_edge, y_bar, va, off in ((ymin, ymin - g1, "top", -1), (ymax, ymax + g0, "bottom", 1)):
+        lon, _ = geo.inv_t.transform(xs, np.full(n, y_edge))
+        bars(crossings(lon, xs, min_lon), xmin - g0, xmax + g0,
+             lambda a, b, y=y_bar: ax.add_patch(Rectangle((a, y), b - a, g1 - g0, fc=ink, lw=0, **kw)))
+        for k, x in crossings(lon, xs, maj_lon):
+            if xmin + 0.2 * per_in < x < xmax - 0.2 * per_in:
+                ax.text(x, y_edge + off * (g1 + 0.05 * per_in), _dm(k * maj_lon / 60, "E", "W", maj_lon),
+                        ha="center", va=va, **lab)
+    ys = np.linspace(ymin, ymax, n)
+    for x_edge, x_bar, rot, off in ((xmin, xmin - g1, 90, -1), (xmax, xmax + g0, -90, 1)):
+        _, lat = geo.inv_t.transform(np.full(n, x_edge), ys)
+        bars(crossings(lat, ys, min_lat), ymin - g0, ymax + g0,
+             lambda a, b, x=x_bar: ax.add_patch(Rectangle((x, a), g1 - g0, b - a, fc=ink, lw=0, **kw)))
+        for k, y in crossings(lat, ys, maj_lat):
+            if ymin + 0.2 * per_in < y < ymax - 0.2 * per_in:
+                ax.text(x_edge + off * (g1 + 0.05 * per_in), y, _dm(k * maj_lat / 60, "N", "S", maj_lat),
+                        rotation=rot, rotation_mode="anchor", ha="center", va="bottom", **lab)
 
 
 def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
@@ -483,9 +541,8 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
         x = (bb.x1 / fig.dpi + 0.3) / W
 
 
-def _scale(fig, W, H, Rm, per_in, lat_c, ink, paper, font):
-    k = math.cos(math.radians(lat_c))               # ground metres per Mercator metre
-    m_per_in = per_in * k
+def _scale(fig, W, H, Rm, per_in, ink, paper, font):
+    m_per_in = per_in                               # conformal conic: ~true scale everywhere
     target = 2.2 * m_per_in
     right = 1 - Rm / W
     for row, (unit, size, label) in enumerate([(NM, [1, 2, 5, 10, 20, 25, 50, 100], "Nautical miles"),
