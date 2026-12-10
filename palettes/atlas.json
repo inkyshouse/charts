@@ -1,0 +1,15 @@
+{
+  "name": "atlas",
+  "background": "#f6f1e7",
+  "water": "#cfe1e6",
+  "land": "#efe6d2",
+  "border": "#ffffff",
+  "coast": "#8aa7ad",
+  "graticule": "#b9d0d6",
+  "text": "#2f3a3d",
+  "nodata": "#dedad2",
+  "ramp": ["#f3e7c9", "#e9c98f", "#dca35d", "#c97b3c", "#a8552b", "#7d3a22", "#4f2618"],
+  "categorical": ["#c97b3c", "#5b8c85", "#a35d6a", "#7a8b3f", "#4f6d9a", "#c4a24a", "#6b5b7b", "#3f7f6b"],
+  "effects": {"water_lines": 3, "shadow": false, "glow": true, "grain": 0.035},
+  "source": "starter palette: classic atlas"
+}

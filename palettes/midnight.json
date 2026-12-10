@@ -1,0 +1,15 @@
+{
+  "name": "midnight",
+  "background": "#0b1020",
+  "water": "#101a33",
+  "land": "#26365c",
+  "border": "#101a33",
+  "coast": "#3f5f9e",
+  "graticule": "#1a2747",
+  "text": "#e6ecff",
+  "nodata": "#2a3350",
+  "ramp": ["#2b3a6b", "#40508f", "#5d63b0", "#8a6fc4", "#c27bc4", "#f08fb0", "#ffc3a0"],
+  "categorical": ["#ffc3a0", "#7fd8d2", "#f08fb0", "#b9e07a", "#9db4ff", "#ffe08a", "#d6a2ff", "#6fd39a"],
+  "effects": {"water_lines": 0, "glow": true, "coast_width": 0.7, "graticule_alpha": 0.9},
+  "source": "starter palette: dark night"
+}
