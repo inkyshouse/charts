@@ -101,5 +101,5 @@ projections). They're there to try the pipeline with; swap in your own data.
 ## Data
 
 `data/` is Natural Earth (public domain) via the `world-atlas` and `us-atlas` packages
-(ISC license, see `data/LICENSE-*`). `data/basemap.gpkg` is the cleaned copy (polygons
+(ISC license, see `data/LICENSE-*`). `data/basemap.gpkg` (not committed; generated) is the cleaned copy (polygons
 split at the dateline and repaired) built by `python -m mapkit prep`.
