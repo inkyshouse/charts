@@ -1,0 +1,38 @@
+{
+  "name": "landsat-cir",
+  "background": "#f3f1ec",
+  "water": "#131217",
+  "land": "#ad3536",
+  "context": "#812222",
+  "border": "#c8e3e4",
+  "coast": "#131217",
+  "graticule": "#5b2221",
+  "text": "#131217",
+  "nodata": "#a7b2b2",
+  "ramp": [
+    "#c8e3e4",
+    "#d6b6b3",
+    "#cc8c8c",
+    "#c05253",
+    "#ad3536",
+    "#812222",
+    "#5b2221"
+  ],
+  "categorical": [
+    "#c8e3e4",
+    "#c05253",
+    "#eceaec",
+    "#5b2221",
+    "#925a5a",
+    "#a7b2b2"
+  ],
+  "effects": {
+    "grain": 0.05,
+    "coast_width": 0.3,
+    "border_width": 0.3,
+    "graticule_alpha": 0.5,
+    "font": "DejaVu Sans",
+    "halo_opacity": 0.0
+  },
+  "source": "samples/landsat-1972.jpg + landsat-1985.jpg (EPA Landsat colour-infrared prints): colours taken from white-balanced extraction. Vegetation red, water near-black, urban cyan-white."
+}

@@ -37,6 +37,10 @@ python -m mapkit render --palette vintage --projection robinson --title "The Wor
 The extractor guesses which colour is water, land and so on. It's a starting point, so
 check the swatch and swap colours in the JSON as needed.
 
+Phone photos of printed maps usually have a colour cast from room light. Add `--balance`
+to white-balance on the brightest pixels before clustering. That fixes the hue, but it also
+turns cream paper grey, so for paper-coloured roles trust your eye over the numbers.
+
 ## Inkscape: layered SVG for hand finishing
 
 `svg` takes every `render` option and writes an SVG built for Inkscape:
@@ -111,8 +115,18 @@ Colour roles: `background`, `water`, `land`, `border`, `coast`, `graticule`, `te
 | `halo_mm`, `halo_opacity` | QGIS | coastal outer glow |
 | `inner_glow` (color) | QGIS | inner glow on land |
 | `coast_width`, `border_width`, `graticule_alpha`, `font`, `context_mix` | mapkit/QGIS | line weights, fonts, neighbour tint |
+| `graticule_step` (degrees) | all | default grid spacing; `--graticule N` overrides |
 
 Starters: `atlas` (classic), `midnight` (dark), `risograph` (print inks).
+
+From the samples in `samples/` (each JSON has a `source` note):
+
+| palette | emulates |
+|---|---|
+| `landsat-cir` | EPA Landsat colour-infrared prints: red vegetation, black water, cyan-white urban |
+| `dutch-atlas` | Dutch school atlas: hypsometric green→brown ramp, pale sea, red borders, serif type |
+| `industry-map` | two-ink atlas print: black + orange on cream, hatched coastal water |
+| `usgs-topo` | USGS topo sheet: sage land, blue water, red 2° grid, brown contour ramp |
 
 ## Projections and regions
 

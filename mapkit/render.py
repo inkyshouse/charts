@@ -225,7 +225,7 @@ class MapSpec:
     classes: int = 5
     scheme: str = "NaturalBreaks"    # any mapclassify scheme, or "manual"
     breaks: list[float] | None = None
-    graticule: int = 30              # degrees; 0 disables
+    graticule: int | None = None     # degrees; 0 disables; None = palette's graticule_step (default 30)
     width: float = 12                # inches
     dpi: int = 200
     credit: bool = True
@@ -235,6 +235,8 @@ def prepare(spec: MapSpec):
     """Load, filter, join and project everything a map needs (shared by all renderers)."""
     pal = load_palette(spec.palette)
     fx = pal.get("effects", {})
+    if spec.graticule is None:
+        spec.graticule = int(fx.get("graticule_step", 30))
     clip, default_proj, default_layer = REGIONS.get(spec.region, (None, "equal-earth", "countries"))
     proj_name = spec.projection or default_proj
     layer = spec.layer or default_layer

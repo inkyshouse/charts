@@ -24,6 +24,8 @@ def main():
     e.add_argument("image")
     e.add_argument("--name")
     e.add_argument("--k", type=int, default=10, help="number of colors to find")
+    e.add_argument("--balance", action="store_true",
+                   help="white-balance first (for phone photos of printed maps)")
 
     s = sub.add_parser("swatch")
     s.add_argument("palette")
@@ -52,7 +54,8 @@ def main():
         r.add_argument("--classes", type=int, default=5)
         r.add_argument("--scheme", default="NaturalBreaks", help="mapclassify scheme (NaturalBreaks, Quantiles, EqualInterval...)")
         r.add_argument("--breaks", type=float, nargs="*", help="manual class upper bounds")
-        r.add_argument("--graticule", type=int, default=30, help="grid step in degrees, 0 = off")
+        r.add_argument("--graticule", type=int, default=None,
+                       help="grid step in degrees, 0 = off (default: palette's graticule_step, else 30)")
         r.add_argument("--width", type=float, default=12)
         r.add_argument("--dpi", type=int, default=200)
         r.add_argument("-o", "--out")
@@ -76,7 +79,7 @@ def main():
         from .render import prep_basemap
         print(prep_basemap())
     if a.cmd == "extract":
-        pal = extract_palette(a.image, name=a.name, k=a.k)
+        pal = extract_palette(a.image, name=a.name, k=a.k, balance=a.balance)
         path = save_palette(pal)
         sw = swatch(pal, OUT / f"swatch-{pal['name']}.png")
         print(f"palette: {path}\nswatch:  {sw}")

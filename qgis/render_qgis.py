@@ -235,7 +235,7 @@ def main():
     ap.add_argument("--data-label", default="")
     ap.add_argument("--classes", type=int, default=5)
     ap.add_argument("--scheme", default="jenks", choices=["jenks", "quantile", "equal"])
-    ap.add_argument("--graticule", type=int, default=30)
+    ap.add_argument("--graticule", type=int, default=None)
     ap.add_argument("--width-mm", type=float, default=300)
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("-o", "--out", default=str(ROOT / "out" / "map-qgis.png"))
@@ -246,6 +246,8 @@ def main():
     pal_path = Path(a.palette) if a.palette.endswith(".json") else ROOT / "palettes" / f"{a.palette}.json"
     pal = json.loads(pal_path.read_text())
     fx = pal.get("effects", {})
+    if a.graticule is None:
+        a.graticule = int(fx.get("graticule_step", 30))
 
     qgs = QgsApplication([], False)
     qgs.initQgis()

@@ -82,11 +82,24 @@ def rgb_to_hex(rgb):
 
 # ---------- extraction ----------
 
-def dominant_colors(image_path, k=10, sample=60_000, seed=0):
-    """Return [(hex, share, (L, a, b)), ...] sorted by share, largest first."""
-    img = Image.open(image_path).convert("RGB")
+def white_balance(px, white_pct=99.0, target=0.96):
+    """White-patch correction for photographed maps: scale each channel so the
+    brightest paper tones become neutral near-white (undoes warm/dim room light)."""
+    ref = np.percentile(px, white_pct, axis=0)
+    return np.clip(px * (target / np.maximum(ref, 1e-3)), 0, 1)
+
+
+def dominant_colors(image_path, k=10, sample=60_000, seed=0, balance=False):
+    """Return [(hex, share, (L, a, b)), ...] sorted by share, largest first.
+
+    balance=True applies a white-patch correction first (use it for phone photos
+    of printed maps; leave it off for scans and screenshots)."""
+    from PIL import ImageOps
+    img = ImageOps.exif_transpose(Image.open(image_path)).convert("RGB")
     img.thumbnail((600, 600))
     px = np.asarray(img, dtype=float).reshape(-1, 3) / 255.0
+    if balance:
+        px = white_balance(px)
     rng = np.random.default_rng(seed)
     if len(px) > sample:
         px = px[rng.choice(len(px), sample, replace=False)]
@@ -123,9 +136,9 @@ def build_ramp(colors_lab, n=7):
     return [rgb_to_hex(lab_to_rgb(c)) for c in lab]
 
 
-def extract_palette(image_path, name=None, k=10):
+def extract_palette(image_path, name=None, k=10, balance=False):
     """Guess map roles from a sample image. Always review the result by eye."""
-    cols = dominant_colors(image_path, k=k)
+    cols = dominant_colors(image_path, k=k, balance=balance)
     labs = [np.array(c[2]) for c in cols]
     hexes = [c[0] for c in cols]
     idx = list(range(len(cols)))
