@@ -133,3 +133,47 @@ def water_mask(elev, ext, fwd, spec):
         lakes |= m
         level[m] = z
     return sea & ~lakes, lakes, level
+
+
+def routed_roads(routes, bbox, max_detour=1.5):
+    """Period roads given as waypoint lists, each leg drawn along the shortest present-day
+    Natural Earth road between its waypoints (old main roads mostly survive as modern ones).
+    Returns (GeoDataFrame of lon/lat lines, list of legs drawn straight because no road fitted)."""
+    import geopandas as gpd
+    import networkx as nx
+    from scipy.spatial import cKDTree
+    from shapely.geometry import LineString
+    from .roads import NE as NE_ROADS
+    lon0, lat0, lon1, lat1 = bbox
+    g = gpd.read_file(f"zip://{NE_ROADS}", bbox=(lon0 - 0.3, lat0 - 0.3, lon1 + 0.3, lat1 + 0.3))
+    k = np.cos(np.radians((lat0 + lat1) / 2))
+    G = nx.Graph()
+    for geom in g.geometry:
+        for part in getattr(geom, "geoms", [geom]):
+            c = [(round(x, 5), round(y, 5)) for x, y in part.coords]
+            for a, b in zip(c, c[1:]):
+                G.add_edge(a, b, w=np.hypot((a[0] - b[0]) * k, a[1] - b[1]))
+    nodes = list(G.nodes)
+    tree = cKDTree([(x * k, y) for x, y in nodes])
+    # Natural Earth segments do not always share vertices: bridge near-touching ends, at a cost
+    for i, j in tree.query_pairs(0.012):
+        a, b = nodes[i], nodes[j]
+        if not G.has_edge(a, b):
+            G.add_edge(a, b, w=3 * np.hypot((a[0] - b[0]) * k, a[1] - b[1]))
+    lines, straight = [], []
+    for route in routes:
+        for (a, b) in zip(route, route[1:]):
+            d = np.hypot((a[0] - b[0]) * k, a[1] - b[1])
+            na = nodes[tree.query((a[0] * k, a[1]))[1]]
+            nb = nodes[tree.query((b[0] * k, b[1]))[1]]
+            try:
+                path = nx.shortest_path(G, na, nb, weight="w")
+                plen = sum(G[u][v]["w"] for u, v in zip(path, path[1:]))
+            except nx.NetworkXNoPath:
+                path, plen = None, np.inf
+            if path is None or len(path) < 2 or plen > max_detour * d + 0.02:
+                lines.append(LineString([a, b]))
+                straight.append((a, b))
+            else:
+                lines.append(LineString([a] + path + [b]))
+    return gpd.GeoDataFrame(geometry=lines, crs=4326), straight

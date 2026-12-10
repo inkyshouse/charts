@@ -181,8 +181,15 @@ The same style as the island series on a taller page, with period details (`EXTR
 - Names in English as the Mandate government used them (Lydda, Beisan, Majdal, Safad,
   Akaba ...) with the Arabic name beneath in Arabic script (`ar` in `places/palestine.json`,
   set in Amiri, `fonts-hosny-amiri`; matplotlib 3.11+ shapes and orders the Arabic itself).
-  Town sizes come from the 1944 population estimates (`size`); free-standing labels for
-  territories, regions and lakes (`labels`). No roads: Natural Earth's are modern.
+  Town markers are graduated by population at the end of 1944 (`pop1944`, from the
+  Government of Palestine's Village Statistics 1945, rounded), with a legend; towns beyond
+  Palestine (`outside`) get an open circle. Every marker is drawn, then labels are fitted
+  around them (`side` sets a preferred side in crowded places, `priority` overrides the
+  order). Free-standing labels for territories, regions and lakes (`labels`).
+- Main roads c. 1943 (`roads`, as waypoint lists over `road_points`): each leg is drawn
+  along the shortest present-day Natural Earth road between its waypoints (the Mandate's
+  main roads mostly survive as modern ones), straight where no road fits within 1.5x the
+  direct distance. Post-1948 roads such as the Arava road to Eilat are simply not listed.
 
 ## Palettes (`palettes/*.json`)
 

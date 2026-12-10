@@ -37,7 +37,7 @@ PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
 # sheets outside the island series: their own page shape, projection and period details
 EXTRA = {
     "palestine": dict(
-        page="20x30in", roads=False, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
+        page="20x30in", roads=False, period_roads=True, margin_bottom=2.45, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
         # the Palestine Grid (1923): Cassini-Soldner on Clarke 1880, as used by the Survey of Palestine
         crs="EPSG:28191",
         projection="Cassini–Soldner projection on the Palestine Grid (1923), as used by the Survey of Palestine",
@@ -198,6 +198,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     ex = EXTRA.get(name, {}) if not bbox else {}
     title, subtitle = title or t, subtitle if subtitle is not None else sub
     L, Rm, T, B = MARGINS
+    B = ex.get("margin_bottom", B)
     H_page = None
     if page:
         width = DESIGN_W
@@ -212,6 +213,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if "crs" in ex:
         params = {"crs": ex["crs"]}
     geo = Sheet(bbox or box0, aspect, params)
+    want_roads = roads_on
     if "roads" in ex:
         roads_on = roads_on and ex["roads"]
     bbox = geo.ll                                 # lon/lat bounds of the frame, for data
@@ -349,6 +351,15 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     roads = load_roads(bbox, geo.crs) if roads_on else None
     draw_roads(ax, roads, road_style, paper)
     has_roads = roads is not None and len(roads) > 0
+    period_roads = None
+    if ex.get("period_roads") and want_roads:
+        from .historic import routed_roads
+        from .places import road_routes
+        period_roads, straight = routed_roads(road_routes(name), bbox)
+        if straight:
+            print(f"  {name}: {len(straight)} road leg(s) drawn straight (no matching modern road)")
+        pr = period_roads.to_crs(geo.crs).assign(cls="major")
+        draw_roads(ax, pr, road_style, paper)
 
     # ---- place names
     label_boxes, peaks_xy, missing = [], [], []
@@ -440,7 +451,10 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if has_roads:
         _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
     if frontier is not None:
-        _frontier_legend(fig, width, H, L, ex, rel, ink, font)
+        _frontier_legend(fig, width, H, L, ex, rel, ink, font, road_style if period_roads is not None else None,
+                         paper)
+    if labels and ex.get("period_roads"):
+        _population_legend(fig, width, H, L, ink, paper, font)
     _scale(fig, width, H, Rm, per_in, ink, paper, font)
     kmin, kmax = geo.scale_range()
     p = geo.params
@@ -636,7 +650,28 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
         x = (bb.x1 / fig.dpi + 0.3) / W
 
 
-def _frontier_legend(fig, W, H, L, ex, rel, ink, font):
+def _population_legend(fig, W, H, L, ink, paper, font):
+    from .places import town_radius
+    y, x = 1.88 / H, L / W
+    t = fig.text(x, y, "Town population, end of 1944:", fontsize=6.5, family=font, color=ink, va="center",
+                 style="italic")
+    r_ = fig.canvas.get_renderer()
+    x = (t.get_window_extent(r_).x1 / fig.dpi + 0.18) / W
+    for pop in (2000, 10000, 50000, 150000):
+        r = town_radius(pop)
+        fig.add_artist(plt.Line2D([x + r / 72 / W], [y], marker="o", ms=2 * r, mfc=ink, mec=paper, mew=0.6,
+                                  transform=fig.transFigure))
+        t = fig.text(x + (2 * r / 72 + 0.07) / W, y, f"{pop:,}", fontsize=6.5, family=font, color=ink,
+                     va="center")
+        x = (t.get_window_extent(r_).x1 / fig.dpi + 0.22) / W
+    x += 0.15 / W
+    fig.add_artist(plt.Line2D([x + 1.7 / 72 / W], [y], marker="o", ms=3.4, mfc=paper, mec=ink, mew=0.7,
+                              transform=fig.transFigure))
+    fig.text(x + 0.1 / W, y, "Town outside Palestine (population not shown)", fontsize=6.5, family=font,
+             color=ink, va="center")
+
+
+def _frontier_legend(fig, W, H, L, ex, rel, ink, font, road_style=None, paper=None):
     y, x = 0.7 / H, L / W
     for c, lw, ls, a in [(rel.get("frontier_ribbon", "#c9867a"), 4.2, "-", 0.45), (ink, 0.9, (0, (7, 2, 1.2, 2)), 1)]:
         fig.add_artist(plt.Line2D([x, x + 0.45 / W], [y, y], color=c, lw=lw, linestyle=ls, alpha=a,
@@ -648,6 +683,13 @@ def _frontier_legend(fig, W, H, L, ex, rel, ink, font):
         fig.add_artist(plt.Line2D([x2, x2 + 0.35 / W], [y, y], color=rel.get("label_water", "#3d6a80"), lw=1.1,
                                   transform=fig.transFigure))
         fig.text(x2 + 0.45 / W, y, "River", fontsize=6.5, family=font, color=ink, va="center")
+    if road_style:
+        x3 = x + 3.5 / W
+        fig.add_artist(plt.Line2D([x3, x3 + 0.35 / W], [y, y], color=paper, lw=1.8 * 1.6,
+                                  transform=fig.transFigure))
+        fig.add_artist(plt.Line2D([x3, x3 + 0.35 / W], [y, y], color=road_style["road_color"], lw=0.95 * 1.6,
+                                  transform=fig.transFigure))
+        fig.text(x3 + 0.45 / W, y, "Main road, c. 1943", fontsize=6.5, family=font, color=ink, va="center")
 
 
 def _scale(fig, W, H, Rm, per_in, ink, paper, font):

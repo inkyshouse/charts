@@ -93,9 +93,14 @@ def resolve(sheet, bbox):
             else:
                 r = m.sort_values(sort, ascending=False).iloc[0]
             pop = int(r["pop"]) if r["pop"] == r["pop"] else 0
-            if isinstance(entry, dict) and "size" in entry:     # period sizes: city / town / village
-                pop = {"city": 100000, "town": 10000, "village": 1000}[entry["size"]]
-            out.append(dict(cat=cat, name=label, ar=entry.get("ar") if isinstance(entry, dict) else None,
+            extra = entry if isinstance(entry, dict) else {}
+            if "size" in extra:                       # period sizes: city / town / village
+                pop = {"city": 100000, "town": 10000, "village": 1000}[extra["size"]]
+            if "pop1944" in extra:                    # a period population figure
+                pop = extra["pop1944"]
+            out.append(dict(cat=cat, name=label, ar=extra.get("ar"), period_pop=extra.get("pop1944"),
+                            priority=extra.get("priority"), side=extra.get("side"),
+                            outside=extra.get("outside", False),
                             lon=float(r.lon), lat=float(r.lat), fcode=r.fcode, pop=pop,
                             elev=float(r.elev) if r.elev == r.elev else None, rank=rank))
     seas = [dict(cat="seas", name=e[0], lon=e[1], lat=e[2], ar=e[3] if len(e) > 3 else None, fcode="SEA",
@@ -107,11 +112,15 @@ def resolve(sheet, bbox):
 
 
 def _priority(p):
+    if p.get("priority") is not None:
+        return p["priority"]
     c = p["cat"]
     if c == "seas":
         return 0
     if c == "label":
-        return {"territory": 0, "water": 1, "river": 4}.get(p["fcode"], 3)
+        return {"territory": 0, "water": 3, "river": 4}.get(p["fcode"], 3)
+    if c == "towns" and (p.get("period_pop") or p.get("outside")):
+        return 1 if p["pop"] >= 20000 else 2          # period towns before lake and region names
     if c == "towns":
         return 1 if p["pop"] >= 20000 else 5
     if c == "water":
@@ -179,6 +188,22 @@ class Placer:
         return None
 
 
+def town_radius(pop):
+    """Marker radius (points) for a town of `pop`: grows with the square root, so area tracks population
+    above a legible minimum."""
+    return 1.0 + 3.6 * (pop / 166000) ** 0.5
+
+
+def road_routes(sheet):
+    """Period roads from places/<sheet>.json: lists of waypoint names -> lists of (lon, lat)."""
+    f = PLACES / f"{sheet}.json"
+    if not f.exists():
+        return []
+    spec = json.loads(f.read_text())
+    pts = spec.get("road_points", {})
+    return [[tuple(pts[n]) for n in r] for r in spec.get("roads", [])]
+
+
 def _has_ar(s):
     return any("\u0600" <= ch <= "\u06ff" or "\ufb50" <= ch <= "\ufeff" for ch in s)
 
@@ -200,6 +225,20 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
     """Draw labels; returns the placed bounding boxes (display space)."""
     P = Placer(fig, ax, land, ext, obstacles, font, ink, paper, water_ink, ice_ink)
     placed_peaks = []
+    # period towns: every marker is drawn (its size is data), then labels are fitted around them
+    for p in places:
+        if p["cat"] == "towns" and (p.get("period_pop") or p.get("outside")):
+            x, y = (float(v) for v in merc(p["lon"], p["lat"]))
+            pop = p.get("period_pop") or 0
+            r = town_radius(pop) if pop else 1.7
+            if pop:
+                ax.plot(x, y, "o", ms=2 * r, mfc=ink, mec=paper, mew=0.6, zorder=9)
+            else:
+                ax.plot(x, y, "o", ms=2 * r, mfc=paper, mec=ink, mew=0.7, zorder=9)
+            px, py = ax.transData.transform((x, y))
+            rad = 0.72 * r * fig.dpi / 72
+            P.boxes.append(Bbox([[px - rad, py - rad], [px + rad, py + rad]]))
+            p["_r"] = r
     for p in sorted(places, key=lambda p: (_priority(p), p["rank"])):
         x, y = (float(v) for v in merc(p["lon"], p["lat"]))
         c, name = p["cat"], p["name"]
@@ -229,6 +268,18 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
             P.try_text(x, y, _spaced(name), _shifts(4), check=dry, fontsize=6.4, style="italic", color=ice_ink)
         elif c == "regions":
             P.try_text(x, y, _spaced(name), _shifts(4), check=dry, fontsize=6.2, color=ink, alpha=0.75)
+        elif c == "towns" and (p.get("period_pop") or p.get("outside")):
+            pop = p.get("period_pop") or 0
+            big, mid = pop >= 50000, pop >= 10000
+            k = p["_r"] / 2.0 + 1.0                  # push the label clear of larger markers
+            around = AROUND
+            if p.get("side"):                         # a preferred side first (crowded towns)
+                i = ["right", "left", "above", "below"].index(p["side"])
+                around = [AROUND[i]] + [o for j, o in enumerate(AROUND) if j != i]
+            offs = [(dx * k, dy * k, ha, va) for dx, dy, ha, va in around]
+            offs += [(dx * 2.2 * k, dy * 2.2 * k, ha, va) for dx, dy, ha, va in around]
+            P.try_text(x, y, with_ar(name, p), offs, fontsize=7.6 if big else 6.6 if mid else 6.0, color=ink,
+                       fontweight="bold" if big else "normal")
         elif c == "towns":
             big, mid = p["pop"] >= 50000, p["pop"] >= 5000
             r = 2.6 if big else 2.0 if mid else 1.6
