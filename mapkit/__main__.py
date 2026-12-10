@@ -6,6 +6,7 @@
   list                                      list palettes, projections and regions
   prep                                      write cleaned basemaps to data/basemap.gpkg (for QGIS/OGR)
   render3d [render options] [--tilt ...]    3D render in Blender (raised land, prisms, soft shadows)
+  svg      [render options] [--export ...]  layered, labelled SVG for Inkscape (+ PNG/PDF via Inkscape)
 """
 import argparse
 from pathlib import Path
@@ -32,7 +33,8 @@ def main():
 
     r = sub.add_parser("render", help="render a map")
     r3 = sub.add_parser("render3d", help="render a 3D map in Blender")
-    for r in (r, r3):
+    rs = sub.add_parser("svg", help="layered, labelled SVG for Inkscape")
+    for r in (r, r3, rs):
         r.add_argument("--palette", default="atlas")
         r.add_argument("--region", default="world", choices=list(REGIONS) + ["fit"],
                        help="'fit' frames the extent of --layer")
@@ -54,6 +56,9 @@ def main():
         r.add_argument("--width", type=float, default=12)
         r.add_argument("--dpi", type=int, default=200)
         r.add_argument("-o", "--out")
+    rs.add_argument("--no-labels", action="store_true", help="skip automatic feature labels")
+    rs.add_argument("--export", nargs="*", default=[], metavar="EXT",
+                    help="also export with Inkscape: png pdf eps (e.g. --export png pdf)")
     r3.add_argument("--tilt", type=float, default=0, help="camera tilt from straight down, degrees (try 35-55)")
     r3.add_argument("--azimuth", type=float, default=0, help="camera heading, degrees (0 = looking north)")
     r3.add_argument("--land-height", type=float, default=0.06, help="land thickness (map long side = 10)")
@@ -65,7 +70,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     if a.cmd in ("extract", "swatch", "list"):
         from .palette import extract_palette, save_palette, swatch, load_palette, list_palettes  # noqa: F401
-    if a.cmd in ("render", "render3d"):
+    if a.cmd in ("render", "render3d", "svg"):
         from .render import MapSpec, render
     if a.cmd == "prep":
         from .render import prep_basemap
@@ -82,6 +87,15 @@ def main():
         print("palettes:   ", ", ".join(list_palettes()))
         print("projections:", ", ".join(PROJECTIONS))
         print("regions:    ", ", ".join(REGIONS))
+    elif a.cmd == "svg":
+        from .svg import svg_map, export
+        spec = MapSpec(**{k: v for k, v in vars(a).items() if k not in ("cmd", "out", "no_labels", "export")})
+        proj = (a.projection or "default").replace("+", "").replace(" ", "_").replace("=", "")[:30]
+        name = Path(a.out) if a.out else OUT / f"{a.region}-{proj}-{Path(a.palette).stem}.svg"
+        name = name.with_suffix(".svg")
+        print(svg_map(spec, name, labels=not a.no_labels))
+        for ext in a.export:
+            print(export(name, name.with_suffix("." + ext.lstrip(".")), dpi=a.dpi))
     elif a.cmd == "render3d":
         from .scene import render_3d
         extra = ("tilt", "azimuth", "land_height", "max_height", "sun", "samples", "keep_scene")

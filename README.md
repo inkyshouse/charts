@@ -9,6 +9,7 @@ renderer:
 | **mapkit** (geopandas + matplotlib) | `python -m mapkit render ...` | fast iteration, vintage water lines, globe views |
 | **QGIS** (PyQGIS, headless) | `/usr/bin/python3.12 qgis/render_qgis.py ...` | QGIS paint effects (glows, shadows), PDF/SVG, an editable `.qgz` project |
 | **Blender** (Cycles) | `python -m mapkit render3d ...` | real light and shadow: paper-cutout land, tilted 3D prism choropleths |
+| **Inkscape** (SVG) | `python -m mapkit svg ...` | layered, labelled vector file to hand-finish; PNG/PDF via Inkscape |
 
 Both read the same palette files and the same projection/region catalog (`mapkit/catalog.py`).
 
@@ -35,6 +36,30 @@ python -m mapkit render --palette vintage --projection robinson --title "The Wor
 
 The extractor guesses which colour is water, land and so on. It's a starting point, so
 check the swatch and swap colours in the JSON as needed.
+
+## Inkscape: layered SVG for hand finishing
+
+`svg` takes every `render` option and writes an SVG built for Inkscape:
+
+- **Named layers:** Background, Water, Graticule, Water lines, Land (context), Features,
+  Coastline, Labels, Frame, Title, Legend, Credit, Texture. Lock, hide or restyle each one
+  from Inkscape's Layers panel.
+- **One path per feature**, labelled with its name (e.g. `France`), so you can select a
+  country directly in the Objects panel. Choropleth paths carry `data-value`.
+- **Automatic labels as real text**, placed at each feature's visual centre, sized by
+  area, with a halo and a colour picked for contrast (WCAG 4.5:1) against the fill.
+  Drag, retype or restyle them freely. `--no-labels` turns them off.
+- **Effects as SVG filters** (land shadow, coastal glow, paper grain), adjustable in
+  Filters → Filter Editor.
+
+```bash
+python -m mapkit svg --palette atlas --region europe --title "Europe" --export png pdf
+inkscape out/europe-default-atlas.svg      # open it and finish by hand
+```
+
+`--export png pdf eps` renders through the Inkscape CLI. PDFs have text converted to
+outlines, so they print the same everywhere. After hand edits, re-export with
+`inkscape file.svg --export-type=pdf`.
 
 ## 3D renders with Blender
 
