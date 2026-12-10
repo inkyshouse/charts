@@ -5,6 +5,7 @@
   render   [options]                        draw a map (see --help)
   list                                      list palettes, projections and regions
   prep                                      write cleaned basemaps to data/basemap.gpkg (for QGIS/OGR)
+  render3d [render options] [--tilt ...]    3D render in Blender (raised land, prisms, soft shadows)
 """
 import argparse
 from pathlib import Path
@@ -30,33 +31,41 @@ def main():
     sub.add_parser("prep", help="write cleaned basemap layers to data/basemap.gpkg")
 
     r = sub.add_parser("render", help="render a map")
-    r.add_argument("--palette", default="atlas")
-    r.add_argument("--region", default="world", choices=list(REGIONS) + ["fit"],
-                   help="'fit' frames the extent of --layer")
-    r.add_argument("--projection", help="name from `list`, or any PROJ/EPSG string")
-    r.add_argument("--lon0", type=float, default=0, help="central meridian")
-    r.add_argument("--lat0", type=float, default=20, help="center latitude (orthographic)")
-    r.add_argument("--layer", help=f"built-in ({', '.join(LAYER_FILES)}) or a path to any OGR file "
-                                   "(shapefile, GeoPackage, GeoJSON...; 'file.gpkg|layer' picks a layer)")
-    r.add_argument("--key", default="name", help="feature field for --highlight / --data joins")
-    r.add_argument("--title")
-    r.add_argument("--subtitle")
-    r.add_argument("--highlight", nargs="*", default=[], help="feature names to color")
-    r.add_argument("--data", help="CSV with name,value columns for a choropleth")
-    r.add_argument("--data-label", default="", help="legend title, include units")
-    r.add_argument("--classes", type=int, default=5)
-    r.add_argument("--scheme", default="NaturalBreaks", help="mapclassify scheme (NaturalBreaks, Quantiles, EqualInterval...)")
-    r.add_argument("--breaks", type=float, nargs="*", help="manual class upper bounds")
-    r.add_argument("--graticule", type=int, default=30, help="grid step in degrees, 0 = off")
-    r.add_argument("--width", type=float, default=12)
-    r.add_argument("--dpi", type=int, default=200)
-    r.add_argument("-o", "--out")
-
+    r3 = sub.add_parser("render3d", help="render a 3D map in Blender")
+    for r in (r, r3):
+        r.add_argument("--palette", default="atlas")
+        r.add_argument("--region", default="world", choices=list(REGIONS) + ["fit"],
+                       help="'fit' frames the extent of --layer")
+        r.add_argument("--projection", help="name from `list`, or any PROJ/EPSG string")
+        r.add_argument("--lon0", type=float, default=0, help="central meridian")
+        r.add_argument("--lat0", type=float, default=20, help="center latitude (orthographic)")
+        r.add_argument("--layer", help=f"built-in ({', '.join(LAYER_FILES)}) or a path to any OGR file "
+                                       "(shapefile, GeoPackage, GeoJSON...; 'file.gpkg|layer' picks a layer)")
+        r.add_argument("--key", default="name", help="feature field for --highlight / --data joins")
+        r.add_argument("--title")
+        r.add_argument("--subtitle")
+        r.add_argument("--highlight", nargs="*", default=[], help="feature names to color")
+        r.add_argument("--data", help="CSV with name,value columns for a choropleth")
+        r.add_argument("--data-label", default="", help="legend title, include units")
+        r.add_argument("--classes", type=int, default=5)
+        r.add_argument("--scheme", default="NaturalBreaks", help="mapclassify scheme (NaturalBreaks, Quantiles, EqualInterval...)")
+        r.add_argument("--breaks", type=float, nargs="*", help="manual class upper bounds")
+        r.add_argument("--graticule", type=int, default=30, help="grid step in degrees, 0 = off")
+        r.add_argument("--width", type=float, default=12)
+        r.add_argument("--dpi", type=int, default=200)
+        r.add_argument("-o", "--out")
+    r3.add_argument("--tilt", type=float, default=0, help="camera tilt from straight down, degrees (try 35-55)")
+    r3.add_argument("--azimuth", type=float, default=0, help="camera heading, degrees (0 = looking north)")
+    r3.add_argument("--land-height", type=float, default=0.06, help="land thickness (map long side = 10)")
+    r3.add_argument("--max-height", type=float, default=1.2, help="height of the largest --data value")
+    r3.add_argument("--sun", type=float, nargs=2, default=[-45, 50], metavar=("AZIMUTH", "ELEVATION"))
+    r3.add_argument("--samples", type=int, default=64)
+    r3.add_argument("--keep-scene", action="store_true", help="also save the .blend file")
     a = p.parse_args()
     OUT.mkdir(exist_ok=True)
     if a.cmd in ("extract", "swatch", "list"):
         from .palette import extract_palette, save_palette, swatch, load_palette, list_palettes  # noqa: F401
-    if a.cmd == "render":
+    if a.cmd in ("render", "render3d"):
         from .render import MapSpec, render
     if a.cmd == "prep":
         from .render import prep_basemap
@@ -73,6 +82,14 @@ def main():
         print("palettes:   ", ", ".join(list_palettes()))
         print("projections:", ", ".join(PROJECTIONS))
         print("regions:    ", ", ".join(REGIONS))
+    elif a.cmd == "render3d":
+        from .scene import render_3d
+        extra = ("tilt", "azimuth", "land_height", "max_height", "sun", "samples", "keep_scene")
+        spec = MapSpec(**{k: v for k, v in vars(a).items() if k not in ("cmd", "out") + extra})
+        name = a.out or OUT / f"{a.region}-3d-{Path(a.palette).stem}.png"
+        print(render_3d(spec, name, tilt=a.tilt, azimuth=a.azimuth, samples=a.samples,
+                        width_px=int(a.width * a.dpi), land_height=a.land_height,
+                        max_height=a.max_height, sun=tuple(a.sun), keep_scene=a.keep_scene))
     elif a.cmd == "render":
         spec = MapSpec(**{k: v for k, v in vars(a).items() if k not in ("cmd", "out")})
         proj = (a.projection or "default").replace("+", "").replace(" ", "_").replace("=", "")[:30]

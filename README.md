@@ -8,6 +8,7 @@ renderer:
 |---|---|---|
 | **mapkit** (geopandas + matplotlib) | `python -m mapkit render ...` | fast iteration, vintage water lines, globe views |
 | **QGIS** (PyQGIS, headless) | `/usr/bin/python3.12 qgis/render_qgis.py ...` | QGIS paint effects (glows, shadows), PDF/SVG, an editable `.qgz` project |
+| **Blender** (Cycles) | `python -m mapkit render3d ...` | real light and shadow: paper-cutout land, tilted 3D prism choropleths |
 
 Both read the same palette files and the same projection/region catalog (`mapkit/catalog.py`).
 
@@ -34,6 +35,39 @@ python -m mapkit render --palette vintage --projection robinson --title "The Wor
 
 The extractor guesses which colour is water, land and so on. It's a starting point, so
 check the swatch and swap colours in the JSON as needed.
+
+## 3D renders with Blender
+
+`render3d` takes every `render` option plus camera and light controls. mapkit projects and
+triangulates the map, `blender/render_scene.py` builds bevelled meshes, lights them from the
+north-west (the cartographic convention) and renders with Cycles plus denoising, and the
+title/legend are added around the result.
+
+```bash
+# flat paper-cutout look
+python -m mapkit render3d --palette risograph --region usa --title "Lower 48"
+# 3D prism choropleth: height ∝ value, viewed at an angle
+python -m mapkit render3d --region usa --data examples/us_state_area_km2.csv \
+  --data-label "Area (km²)" --scheme Quantiles --tilt 50
+```
+
+| option | default | |
+|---|---|---|
+| `--tilt` | 0 | camera tilt from straight down (35–55 for prisms) |
+| `--azimuth` | 0 | camera heading (0 = looking north) |
+| `--land-height` | 0.06 | land thickness (map's long side = 10) |
+| `--max-height` | 1.2 | prism height of the largest `--data` value |
+| `--sun AZ EL` | -45 50 | light direction (degrees from north) and elevation |
+| `--samples` | 64 | Cycles samples (denoised; 32 is fine for drafts) |
+| `--keep-scene` | off | also save a `.blend` to open in Blender |
+
+A 2400 px render takes about 20–40 s on 4 CPU cores. Palette `effects` for 3D: `bevel`,
+`roughness`, `ambient` (0–1; lower means darker shadows), `sun_softness` (degrees).
+Prism heights are proportional to the value from a zero base, so a prism twice as tall
+means twice the value.
+
+Blender runs from `/opt/bpy-venv` (the official `bpy` build from PyPI, which needs Python 3.11;
+Ubuntu's own `blender` package has no denoiser). Point `MAPKIT_BLENDER_PYTHON` elsewhere if needed.
 
 ## Palettes (`palettes/*.json`)
 

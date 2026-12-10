@@ -38,7 +38,7 @@ from qgis.core import (  # noqa: E402
     QgsEffectStack, QgsDrawSourceEffect, QgsDropShadowEffect, QgsOuterGlowEffect,
     QgsInnerGlowEffect, QgsPrintLayout, QgsLayoutItemMap, QgsLayoutItemLabel,
     QgsLayoutItemLegend, QgsLayoutPoint, QgsLayoutSize, QgsUnitTypes, QgsLayoutExporter,
-    QgsLayerTreeLayer, QgsTextFormat, QgsLegendStyle, QgsMapSettings,
+    QgsTextFormat, QgsLegendStyle,
 )
 from qgis.PyQt.QtCore import QVariant  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QFont  # noqa: E402

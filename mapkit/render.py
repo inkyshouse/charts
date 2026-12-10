@@ -231,7 +231,8 @@ class MapSpec:
     credit: bool = True
 
 
-def render(spec: MapSpec, out_path):
+def prepare(spec: MapSpec):
+    """Load, filter, join and project everything a map needs (shared by all renderers)."""
     pal = load_palette(spec.palette)
     fx = pal.get("effects", {})
     clip, default_proj, default_layer = REGIONS.get(spec.region, (None, "equal-earth", "countries"))
@@ -325,6 +326,19 @@ def render(spec: MapSpec, out_path):
         minx, miny, maxx, maxy = minx - m, miny - m, maxx + m, maxy + m
     view = box(minx, miny, maxx, maxy)
     span = max(maxx - minx, maxy - miny)
+
+    return dict(pal=pal, fx=fx, clip=clip, layer=layer, crs=crs, label=label, feats_p=feats_p,
+                land_p=land_p, sphere=sphere, grat_p=grat_p, view=view, span=span,
+                bounds=(minx, miny, maxx, maxy), key_field=key_field)
+
+
+def render(spec: MapSpec, out_path):
+    P = prepare(spec)
+    pal, fx, clip, crs, label = P["pal"], P["fx"], P["clip"], P["crs"], P["label"]
+    feats_p, land_p, sphere, grat_p, view, span = (P["feats_p"], P["land_p"], P["sphere"], P["grat_p"],
+                                                    P["view"], P["span"])
+    minx, miny, maxx, maxy = P["bounds"]
+    key_field = P["key_field"]
 
     # ---- figure
     aspect = (maxy - miny) / (maxx - minx)
