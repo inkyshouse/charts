@@ -37,7 +37,7 @@ PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
 # sheets outside the island series: their own page shape, projection and period details
 EXTRA = {
     "palestine": dict(
-        page="20x30in", roads=False, header=("HISTORICAL SHEET", "Palestine, 1943"),
+        page="20x30in", roads=False, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
         # the Palestine Grid (1923): Cassini-Soldner on Clarke 1880, as used by the Survey of Palestine
         crs="EPSG:28191",
         projection="Cassini–Soldner projection on the Palestine Grid (1923), as used by the Survey of Palestine",
@@ -47,9 +47,9 @@ EXTRA = {
                           ("ellipse", (35.617, 33.083), (5.3, 4.0), 70.0)]),
         frontier="palestine_1943", rivers=["Jordan"],
         frontier_label="Frontier of Palestine, 1943",
-        note=("Names and town sizes as in 1943 (populations from the 1944 estimates). Relief from modern "
-              "elevation data, with the Dead Sea at its 1943 level (−392 m) and Lake Huleh (drained in the 1950s) restored in outline. "
-              "Land below sea level is shown in the lowest tint, with dashed contours every 100 m."),
+        note=("English names as used by the Mandate government, with Arabic. Town sizes from the 1944 estimates. "
+              "Dead Sea at its 1943 level (−392 m); Lake Huleh (drained in the 1950s) restored in outline; "
+              "contours below sea level dashed."),
     ),
 }
 FRAME_ASPECT = 0.82            # map height / width, shared by every sheet in the series
@@ -414,8 +414,13 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     _border(ax, geo, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat)
 
     # ---- title block
-    fig.text(L / width, 1 - 0.55 / H, title.upper(), fontsize=24, family=font, color=ink, va="center",
-             fontweight="bold")
+    tt = fig.text(L / width, 1 - 0.55 / H, title.upper(), fontsize=24, family=font, color=ink, va="center",
+                  fontweight="bold")
+    if ex.get("title_ar"):
+        from .places import ARABIC_FONT, arabic
+        tb = tt.get_window_extent(fig.canvas.get_renderer())
+        fig.text(tb.x1 / fig.dpi / width + 0.3 / width, 1 - 0.55 / H, arabic(ex["title_ar"]), fontsize=24,
+                 family=ARABIC_FONT, color=ink, va="center", alpha=0.85)
     fig.text(L / width, 1 - 0.95 / H, f"{subtitle}  ·  Relief and Bathymetry" if subtitle else
              "Relief and Bathymetry", fontsize=11, family=font, style="italic", color=ink, va="center",
              alpha=0.85)

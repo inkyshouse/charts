@@ -35,6 +35,17 @@ CODES = {
     "lakes": {"LK", "LKS", "RSV"},
 }
 BIG_WATER = {"GULF", "STRT", "SD", "CHN"}
+ARABIC_FONT = "Amiri"          # fallback for Arabic script (fonts-hosny-amiri)
+
+
+def arabic(s):
+    """Arabic for matplotlib: 3.11+ shapes and orders right-to-left text itself (checked against
+    Pillow/raqm), so the string goes in as written (logical order)."""
+    return s or ""
+
+
+def with_ar(text, p):
+    return f"{text}\n{arabic(p['ar'])}" if p.get("ar") else text
 
 
 def gazetteer(cc):
@@ -84,13 +95,13 @@ def resolve(sheet, bbox):
             pop = int(r["pop"]) if r["pop"] == r["pop"] else 0
             if isinstance(entry, dict) and "size" in entry:     # period sizes: city / town / village
                 pop = {"city": 100000, "town": 10000, "village": 1000}[entry["size"]]
-            out.append(dict(cat=cat, name=label, lon=float(r.lon), lat=float(r.lat), fcode=r.fcode,
-                            pop=pop,
+            out.append(dict(cat=cat, name=label, ar=entry.get("ar") if isinstance(entry, dict) else None,
+                            lon=float(r.lon), lat=float(r.lat), fcode=r.fcode, pop=pop,
                             elev=float(r.elev) if r.elev == r.elev else None, rank=rank))
-    seas = [dict(cat="seas", name=n, lon=lo, lat=la, fcode="SEA", pop=0, elev=None, rank=i)
-            for i, (n, lo, la) in enumerate(spec.get("seas", []))]
+    seas = [dict(cat="seas", name=e[0], lon=e[1], lat=e[2], ar=e[3] if len(e) > 3 else None, fcode="SEA",
+                 pop=0, elev=None, rank=i) for i, e in enumerate(spec.get("seas", []))]
     # free labels with their own position: territories, regions, lakes, rivers
-    free = [dict(cat="label", name=e["text"], lon=e["lon"], lat=e["lat"], fcode=e.get("style", "region"),
+    free = [dict(cat="label", name=e["text"], ar=e.get("ar"), lon=e["lon"], lat=e["lat"], fcode=e.get("style", "region"),
                  pop=0, elev=None, rank=i) for i, e in enumerate(spec.get("labels", []))]
     return seas + free + out, missing
 
@@ -156,7 +167,8 @@ class Placer:
                 return None
         for dx, dy, ha, va in offsets:
             t = self.ax.annotate(s, (x, y), xytext=(dx, dy), textcoords="offset points", ha=ha, va=va,
-                                 family=self.font, path_effects=halo, zorder=9, annotation_clip=False, **kw)
+                                 family=[self.font, ARABIC_FONT] if _has_ar(s) else self.font,
+                                 path_effects=halo, zorder=9, annotation_clip=False, **kw)
             bb = t.get_window_extent(self.r).expanded(1.0, 1.0).padded(1.5)
             if self.free(bb) and (check is None or check(bb)):
                 self.boxes.append(bb)
@@ -165,6 +177,10 @@ class Placer:
                 return t
             t.remove()
         return None
+
+
+def _has_ar(s):
+    return any("\u0600" <= ch <= "\u06ff" or "\ufb50" <= ch <= "\ufeff" for ch in s)
 
 
 AROUND = [(4, 0, "left", "center"), (-4, 0, "right", "center"), (0, 4, "center", "bottom"),
@@ -191,18 +207,18 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
         dry = lambda bb: P.land_frac(bb) >= 0.6             # noqa: E731
         if c == "seas":
             s = _spaced(name).replace(" OCEAN", "\nOCEAN") if len(name) > 14 else _spaced(name)
-            P.try_text(x, y, s, _shifts(14), check=lambda bb: wet(bb, 0.02), fontsize=9.5, style="italic",
+            P.try_text(x, y, with_ar(s, p), _shifts(14), check=lambda bb: wet(bb, 0.02), fontsize=9.5, style="italic",
                        color=water_ink, linespacing=1.6, alpha=0.9)
         elif c == "label":
             st = p["fcode"]
             if st == "territory":
-                P.try_text(x, y, _spaced(name), _shifts(8), fontsize=10.5, color=ink, alpha=0.5)
+                P.try_text(x, y, with_ar(_spaced(name), p), _shifts(8), fontsize=10.5, color=ink, alpha=0.5)
             elif st == "water":
-                P.try_text(x, y, name, _shifts(4), fontsize=7.2, style="italic", color=water_ink)
+                P.try_text(x, y, with_ar(name, p), _shifts(4), fontsize=7.2, style="italic", color=water_ink)
             elif st == "river":
-                P.try_text(x, y, name, _shifts(3), fontsize=6.0, style="italic", color=water_ink)
+                P.try_text(x, y, with_ar(name, p), _shifts(3), fontsize=6.0, style="italic", color=water_ink)
             else:
-                P.try_text(x, y, _spaced(name), _shifts(5), check=dry, fontsize=7.0, color=ink, alpha=0.7)
+                P.try_text(x, y, with_ar(_spaced(name), p), _shifts(5), check=dry, fontsize=7.0, color=ink, alpha=0.7)
         elif c == "water":
             big = p["fcode"] in BIG_WATER
             P.try_text(x, y, name, _shifts(5), check=lambda bb: wet(bb, 0.35), fontsize=8 if big else 6.4,
@@ -216,16 +232,18 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
         elif c == "towns":
             big, mid = p["pop"] >= 50000, p["pop"] >= 5000
             r = 2.6 if big else 2.0 if mid else 1.6
-            t = P.try_text(x, y, name, AROUND, marker=r + 1.2, fontsize=7.6 if big else 6.6 if mid else 6.0,
+            t = P.try_text(x, y, with_ar(name, p), AROUND, marker=r + 1.2, fontsize=7.6 if big else 6.6 if mid else 6.0,
                            color=ink, fontweight="bold" if big else "normal")
             if t is not None:
                 ax.plot(x, y, "o", ms=r * 1.6, mfc=ink if big else paper, mec=ink, mew=0.7, zorder=9)
         elif c == "capes":
-            P.try_text(x, y, name, AROUND, check=lambda bb: wet(bb, 0.4), fontsize=5.8, color=ink)
+            P.try_text(x, y, with_ar(name, p), AROUND, check=lambda bb: wet(bb, 0.4), fontsize=5.8, color=ink)
         elif c == "islands":
             P.try_text(x, y, name, [(0, 0, "center", "center")] + AROUND, fontsize=6.0, color=ink)
         elif c == "peaks":
             lab = f"{name}\n{p['elev']:.0f}" if p["elev"] else name
+            if p.get("ar"):
+                lab = with_ar(f"{name} {p['elev']:.0f}" if p["elev"] else name, p)
             t = P.try_text(x, y, lab, AROUND, marker=3.2, fontsize=5.8, color=ink, linespacing=1.0)
             if t is not None:
                 ax.plot(x, y, "^", ms=3.6, color=ink, zorder=9)

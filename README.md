@@ -178,9 +178,11 @@ The same style as the island series on a taller page, with period details (`EXTR
   DEM to its 1943 level (−392 m), the Sea of Galilee comes from Natural Earth, and Lake Huleh
   (drained in the 1950s) is an ellipse of its recorded size. Land below sea level gets the
   lowest tint and dashed contours every 100 m.
-- Names in 1943 English usage (Lydda, Beisan, Majdal, Safad, Akaba ...) and town sizes from
-  the 1944 population estimates (`size` in `places/palestine.json`); free-standing labels
-  for territories, regions and lakes (`labels`). No roads: Natural Earth's are modern.
+- Names in English as the Mandate government used them (Lydda, Beisan, Majdal, Safad,
+  Akaba ...) with the Arabic name beneath in Arabic script (`ar` in `places/palestine.json`,
+  set in Amiri, `fonts-hosny-amiri`; matplotlib 3.11+ shapes and orders the Arabic itself).
+  Town sizes come from the 1944 population estimates (`size`); free-standing labels for
+  territories, regions and lakes (`labels`). No roads: Natural Earth's are modern.
 
 ## Palettes (`palettes/*.json`)
 
