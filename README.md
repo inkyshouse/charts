@@ -190,6 +190,11 @@ The same style as the island series on a taller page, with period details (`EXTR
   along the shortest present-day Natural Earth road between its waypoints (the Mandate's
   main roads mostly survive as modern ones), straight where no road fits within 1.5x the
   direct distance. Post-1948 roads such as the Arava road to Eilat are simply not listed.
+- Railways c. 1943 (`railways` over `rail_points`): Palestine Railways (the Haifa - Tulkarm -
+  Lydda main line, Jaffa - Jerusalem, Lydda - Gaza - El Arish towards Kantara, the Jezreel
+  Valley line Haifa - Beisan - Samakh - Deraa, and the Haifa - Acre - Naqura line of 1942) and
+  the Hejaz Railway in Transjordan and Syria, drawn station to station; positions are
+  approximate (about 1-2 km).
 
 ## Palettes (`palettes/*.json`)
 

@@ -37,7 +37,7 @@ PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
 # sheets outside the island series: their own page shape, projection and period details
 EXTRA = {
     "palestine": dict(
-        page="20x30in", roads=False, period_roads=True, margin_bottom=2.45, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
+        page="20x30in", roads=False, period_roads=True, railways=True, margin_bottom=2.45, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
         # the Palestine Grid (1923): Cassini-Soldner on Clarke 1880, as used by the Survey of Palestine
         crs="EPSG:28191",
         projection="Cassini–Soldner projection on the Palestine Grid (1923), as used by the Survey of Palestine",
@@ -360,6 +360,15 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
             print(f"  {name}: {len(straight)} road leg(s) drawn straight (no matching modern road)")
         pr = period_roads.to_crs(geo.crs).assign(cls="major")
         draw_roads(ax, pr, road_style, paper)
+    rails = []
+    if ex.get("railways") and want_roads:
+        from .places import rail_lines
+        for line in rail_lines(name):
+            rx, ry = geo.fwd(*np.asarray(line).T)
+            rails.append((rx, ry))
+            ax.plot(rx, ry, color=paper, lw=2.6, alpha=0.9, zorder=4.7, solid_joinstyle="round")
+            ax.plot(rx, ry, color=ink, lw=1.5, zorder=4.8, solid_joinstyle="round")
+            ax.plot(rx, ry, color=paper, lw=0.7, linestyle=(0, (4, 4)), zorder=4.9)
 
     # ---- place names
     label_boxes, peaks_xy, missing = [], [], []
@@ -454,7 +463,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         _frontier_legend(fig, width, H, L, ex, rel, ink, font, road_style if period_roads is not None else None,
                          paper)
     if labels and ex.get("period_roads"):
-        _population_legend(fig, width, H, L, ink, paper, font)
+        _population_legend(fig, width, H, L, ink, paper, font, bool(rails))
     _scale(fig, width, H, Rm, per_in, ink, paper, font)
     kmin, kmax = geo.scale_range()
     p = geo.params
@@ -650,7 +659,7 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
         x = (bb.x1 / fig.dpi + 0.3) / W
 
 
-def _population_legend(fig, W, H, L, ink, paper, font):
+def _population_legend(fig, W, H, L, ink, paper, font, rail=False):
     from .places import town_radius
     y, x = 1.88 / H, L / W
     t = fig.text(x, y, "Town population, end of 1944:", fontsize=6.5, family=font, color=ink, va="center",
@@ -667,8 +676,15 @@ def _population_legend(fig, W, H, L, ink, paper, font):
     x += 0.15 / W
     fig.add_artist(plt.Line2D([x + 1.7 / 72 / W], [y], marker="o", ms=3.4, mfc=paper, mec=ink, mew=0.7,
                               transform=fig.transFigure))
-    fig.text(x + 0.1 / W, y, "Town outside Palestine (population not shown)", fontsize=6.5, family=font,
-             color=ink, va="center")
+    t = fig.text(x + 0.1 / W, y, "Town outside Palestine (population not shown)", fontsize=6.5, family=font,
+                 color=ink, va="center")
+    if rail:
+        x = (t.get_window_extent(r_).x1 / fig.dpi + 0.45) / W
+        for c, lw, ls in ((paper, 2.6, "-"), (ink, 1.5, "-"), (paper, 0.7, (0, (4, 4)))):
+            fig.add_artist(plt.Line2D([x, x + 0.5 / W], [y, y], color=c, lw=lw, linestyle=ls,
+                                      transform=fig.transFigure))
+        fig.text(x + 0.6 / W, y, "Railway, 1943 (Palestine Railways; Hejaz Railway in Transjordan and Syria)",
+                 fontsize=6.5, family=font, color=ink, va="center")
 
 
 def _frontier_legend(fig, W, H, L, ex, rel, ink, font, road_style=None, paper=None):

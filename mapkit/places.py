@@ -204,6 +204,16 @@ def road_routes(sheet):
     return [[tuple(pts[n]) for n in r] for r in spec.get("roads", [])]
 
 
+def rail_lines(sheet):
+    """Period railways from places/<sheet>.json: lists of station names -> lists of (lon, lat)."""
+    f = PLACES / f"{sheet}.json"
+    if not f.exists():
+        return []
+    spec = json.loads(f.read_text())
+    pts = spec.get("rail_points", {})
+    return [[tuple(pts[n]) for n in r] for r in spec.get("railways", [])]
+
+
 def _has_ar(s):
     return any("\u0600" <= ch <= "\u06ff" or "\ufb50" <= ch <= "\ufeff" for ch in s)
 

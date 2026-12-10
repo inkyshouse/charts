@@ -1,5 +1,5 @@
 {
- "_note": "Names in English as used by the Mandate government (Survey of Palestine), with Arabic ('ar'). 'pop1944': town population at the end of 1944 (Government of Palestine, Village Statistics 1945), rounded to the nearest hundred; 'outside': towns beyond Palestine, shown without population. 'roads': main roads c. 1943 as waypoint lists (names from 'road_points'), drawn along present-day roads that follow them.",
+ "_note": "Names in English as used by the Mandate government (Survey of Palestine), with Arabic ('ar'). 'pop1944': town population at the end of 1944 (Government of Palestine, Village Statistics 1945), rounded to the nearest hundred; 'outside': towns beyond Palestine, shown without population. 'roads': main roads c. 1943 as waypoint lists (names from 'road_points'), drawn along present-day roads that follow them. 'railways': Palestine Railways and the Hejaz Railway c. 1943 (incl. the Haifa-Beirut line, 1942), as station lists over 'rail_points'; positions approximate (about 1-2 km).",
  "countries": [
   "IL",
   "PS",
@@ -677,6 +677,297 @@
    "Amman",
    "Jerash",
    "Irbid"
+  ]
+ ],
+ "rail_points": {
+  "Haifa": [
+   35.005,
+   32.815
+  ],
+  "Atlit": [
+   34.945,
+   32.69
+  ],
+  "Binyamina": [
+   34.95,
+   32.52
+  ],
+  "Hadera East": [
+   34.94,
+   32.44
+  ],
+  "Qaqun": [
+   35.0,
+   32.37
+  ],
+  "Tulkarm": [
+   35.02,
+   32.31
+  ],
+  "Qalqilya": [
+   34.98,
+   32.19
+  ],
+  "Ras el Ain": [
+   34.93,
+   32.1
+  ],
+  "Lydda": [
+   34.877,
+   31.946
+  ],
+  "Ramle": [
+   34.873,
+   31.928
+  ],
+  "Wadi es Sarar": [
+   34.9,
+   31.82
+  ],
+  "Artuf": [
+   34.99,
+   31.77
+  ],
+  "Deir esh Sheikh": [
+   35.05,
+   31.75
+  ],
+  "Bittir": [
+   35.13,
+   31.73
+  ],
+  "Jerusalem": [
+   35.226,
+   31.765
+  ],
+  "Jaffa": [
+   34.768,
+   32.058
+  ],
+  "Yibna": [
+   34.745,
+   31.865
+  ],
+  "Isdud": [
+   34.66,
+   31.75
+  ],
+  "Majdal": [
+   34.59,
+   31.66
+  ],
+  "Gaza": [
+   34.465,
+   31.505
+  ],
+  "Deir el Balah": [
+   34.35,
+   31.42
+  ],
+  "Khan Yunis": [
+   34.305,
+   31.345
+  ],
+  "Rafa": [
+   34.25,
+   31.29
+  ],
+  "El Arish": [
+   33.81,
+   31.12
+  ],
+  "Mazar": [
+   33.36,
+   31.05
+  ],
+  "Balad esh Sheikh": [
+   35.05,
+   32.77
+  ],
+  "Tel esh Shamam": [
+   35.15,
+   32.68
+  ],
+  "Afula": [
+   35.29,
+   32.61
+  ],
+  "Shatta": [
+   35.42,
+   32.55
+  ],
+  "Beisan": [
+   35.5,
+   32.5
+  ],
+  "Jisr el Majami": [
+   35.56,
+   32.62
+  ],
+  "Samakh": [
+   35.58,
+   32.71
+  ],
+  "El Hamma": [
+   35.67,
+   32.69
+  ],
+  "Wadi Khalid": [
+   35.82,
+   32.74
+  ],
+  "Zeizun": [
+   35.93,
+   32.71
+  ],
+  "Deraa": [
+   36.1,
+   32.62
+  ],
+  "Acre": [
+   35.08,
+   32.92
+  ],
+  "Nahariya": [
+   35.1,
+   33.01
+  ],
+  "Ras en Naqura": [
+   35.105,
+   33.09
+  ],
+  "Tyre": [
+   35.2,
+   33.27
+  ],
+  "Sidon side": [
+   35.3,
+   33.45
+  ],
+  "Ghabagheb": [
+   36.23,
+   33.19
+  ],
+  "Kiswe side": [
+   36.24,
+   33.45
+  ],
+  "Mafraq": [
+   36.21,
+   32.34
+  ],
+  "Zarqa": [
+   36.09,
+   32.07
+  ],
+  "Amman": [
+   35.96,
+   31.95
+  ],
+  "Qasr": [
+   35.97,
+   31.8
+  ],
+  "Jiza": [
+   35.96,
+   31.7
+  ],
+  "Qatrana": [
+   36.04,
+   31.25
+  ],
+  "Hasa": [
+   35.98,
+   30.83
+  ],
+  "Jurf ed Darawish": [
+   35.86,
+   30.7
+  ],
+  "Ma'an": [
+   35.74,
+   30.19
+  ],
+  "Batn el Ghul": [
+   35.95,
+   29.85
+  ],
+  "Hejaz south": [
+   36.1,
+   29.62
+  ]
+ },
+ "railways": [
+  [
+   "Haifa",
+   "Atlit",
+   "Binyamina",
+   "Hadera East",
+   "Qaqun",
+   "Tulkarm",
+   "Qalqilya",
+   "Ras el Ain",
+   "Lydda"
+  ],
+  [
+   "Jaffa",
+   "Lydda",
+   "Ramle",
+   "Wadi es Sarar",
+   "Artuf",
+   "Deir esh Sheikh",
+   "Bittir",
+   "Jerusalem"
+  ],
+  [
+   "Lydda",
+   "Yibna",
+   "Isdud",
+   "Majdal",
+   "Gaza",
+   "Deir el Balah",
+   "Khan Yunis",
+   "Rafa",
+   "El Arish",
+   "Mazar"
+  ],
+  [
+   "Haifa",
+   "Balad esh Sheikh",
+   "Tel esh Shamam",
+   "Afula",
+   "Shatta",
+   "Beisan",
+   "Jisr el Majami",
+   "Samakh",
+   "El Hamma",
+   "Wadi Khalid",
+   "Zeizun",
+   "Deraa"
+  ],
+  [
+   "Haifa",
+   "Acre",
+   "Nahariya",
+   "Ras en Naqura",
+   "Tyre",
+   "Sidon side"
+  ],
+  [
+   "Kiswe side",
+   "Ghabagheb",
+   "Deraa",
+   "Mafraq",
+   "Zarqa",
+   "Amman",
+   "Qasr",
+   "Jiza",
+   "Qatrana",
+   "Hasa",
+   "Jurf ed Darawish",
+   "Ma'an",
+   "Batn el Ghul",
+   "Hejaz south"
   ]
  ]
 }
