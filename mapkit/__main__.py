@@ -78,6 +78,7 @@ def main():
     c.add_argument("--dpi", type=int, default=250)
     c.add_argument("-o", "--out", help="output file (single island only)")
     c.add_argument("--no-labels", action="store_true", help="omit place names")
+    c.add_argument("--no-roads", action="store_true", help="omit roads and ferry routes")
     a = p.parse_args()
     OUT.mkdir(exist_ok=True)
     if a.cmd == "chart":
@@ -87,7 +88,7 @@ def main():
             out = a.out if a.out and len(names) == 1 else OUT / f"chart-{n}.png"
             sheet = (SERIES.index(n) + 1, len(SERIES)) if n in SERIES and not a.bbox else None
             print(chart(n, out, palette=a.palette, sheet=sheet, width=a.width, dpi=a.dpi,
-                        bbox=tuple(a.bbox) if a.bbox else None, labels=not a.no_labels))
+                        bbox=tuple(a.bbox) if a.bbox else None, labels=not a.no_labels, roads_on=not a.no_roads))
         return
     if a.cmd in ("extract", "swatch", "list"):
         from .palette import extract_palette, save_palette, swatch, load_palette, list_palettes  # noqa: F401
@@ -114,7 +115,7 @@ def main():
         proj = (a.projection or "default").replace("+", "").replace(" ", "_").replace("=", "")[:30]
         name = Path(a.out) if a.out else OUT / f"{a.region}-{proj}-{Path(a.palette).stem}.svg"
         name = name.with_suffix(".svg")
-        print(svg_map(spec, name, labels=not a.no_labels))
+        print(svg_map(spec, name, labels=not a.no_labels, roads_on=not a.no_roads))
         for ext in a.export:
             print(export(name, name.with_suffix("." + ext.lstrip(".")), dpi=a.dpi))
     elif a.cmd == "render3d":

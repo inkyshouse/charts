@@ -90,7 +90,7 @@ def _frange(lo, hi, step_min):
 
 # ---------------------------------------------------------------- the sheet
 def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, bbox=None,
-          title=None, subtitle=None, labels=True):
+          title=None, subtitle=None, labels=True, roads_on=True):
     pal = load_palette(palette)
     rel = {**DEFAULT_RELIEF, **pal.get("relief", {})}
     font = pal.get("effects", {}).get("font", "Liberation Serif")
@@ -176,6 +176,13 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     _globe(ax, rcx, rcy, globe_r_in * per_in, bbox, pal, rel, ink, paper)
     clear_r = globe_r_in * 1.08 + 0.06              # inches kept free of labels and soundings
 
+    # ---- main roads and ferries (Natural Earth)
+    from .roads import draw_roads, load_roads
+    road_style = {"road_color": rel.get("road_color", "#8c4b3a"), "ferry_color": rel.get("ferry_color", "#4f7f94")}
+    roads = load_roads(bbox) if roads_on else None
+    draw_roads(ax, roads, road_style, paper)
+    has_roads = roads is not None and len(roads) > 0
+
     # ---- place names
     label_boxes, peaks_xy, missing = [], [], []
     if labels:
@@ -189,6 +196,16 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
             rel.get("label_water", "#3d6a80"), rel.get("label_ice", "#5f8496"))
         if missing:
             print(f"  {name}: not found in GeoNames: {', '.join(missing)}")
+    if has_roads:
+        from matplotlib.transforms import Bbox
+        from .places import Placer
+        from .roads import draw_shields
+        rr = clear_r * per_in
+        (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr)])
+        placer = Placer(fig, ax, land, ext, label_boxes or [Bbox([[a0, b0], [a1, b1]])], font, ink, paper,
+                        "", "")
+        draw_shields(placer, roads, road_style, per_in)
+        label_boxes = placer.boxes
 
     # ---- soundings: sparse sampled depths, away from the coast and the globe
     dist = distance_transform_edt(~land)              # pixels to nearest land
@@ -243,6 +260,8 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
 
     # ---- legend strip
     _legend(fig, width, H, L, rel, ink, paper, font, labels)
+    if has_roads:
+        _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
     _scale(fig, width, H, Rm, per_in, lat_c, ink, paper, font)
     fig.text(L / width, 0.32 / H,
              f"Mercator projection, WGS 84; scale true at {abs(lat_c):.0f}°{'N' if lat_c >= 0 else 'S'}. "
@@ -253,6 +272,9 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     if labels:
         from .places import ATTRIBUTION as PLACE_ATTR
         credit += "  " + PLACE_ATTR + "."
+    if has_roads:
+        from .roads import ATTRIBUTION as ROAD_ATTR
+        credit += "  " + ROAD_ATTR + "."
     fig.text(L / width, 0.17 / H, credit, fontsize=6.5, family=font,
              color=ink, alpha=0.8)
 
@@ -400,6 +422,24 @@ def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
     fig.text(lx + 0.45 / W, yy, "Peak, height in metres" if labels else "Highest point of the elevation grid (m)",
              fontsize=6.5, family=font,
              color=ink, va="center")
+
+
+def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
+    y = 0.7 / H
+    x = L / W
+    items = [("major", "Main highway", st["road_color"], 0.95, "-"), ("road", "Other main road", st["road_color"], 0.5, "-"),
+             ("ferry", "Ferry route", st["ferry_color"], 0.6, (0, (4, 2.5)))]
+    for cls, txt, c, lw, ls in items:
+        if not (roads.cls == cls).any():
+            continue
+        if ls == "-":
+            fig.add_artist(plt.Line2D([x, x + 0.35 / W], [y, y], color=paper, lw=(lw + 0.8) * 1.6,
+                                      transform=fig.transFigure))
+        fig.add_artist(plt.Line2D([x, x + 0.35 / W], [y, y], color=c, lw=lw * 1.6, linestyle=ls,
+                                  transform=fig.transFigure))
+        t = fig.text(x + 0.45 / W, y, txt, fontsize=6.5, family=font, color=ink, va="center")
+        bb = t.get_window_extent(fig.canvas.get_renderer())
+        x = (bb.x1 / fig.dpi + 0.3) / W
 
 
 def _scale(fig, W, H, Rm, per_in, lat_c, ink, paper, font):

@@ -127,6 +127,12 @@ with dots sized by population, peaks with GeoNames heights). They are placed by 
 and dropped when they would collide. `--no-labels` gives a plain sheet. Names GeoNames
 can't find are printed when the chart renders.
 
+Roads: Natural Earth 10m roads (public domain, cached in `data/naturalearth/`) as main
+highways, other main roads and dashed ferry routes, with route-number shields placed
+around the place names. They are generalised for small scales, so at sheet scale a road
+can sit slightly off the coast. `--no-roads` leaves them out. Kerguelen has none in the
+data, which matches reality.
+
 Elevation comes from the AWS Terrain Tiles (Terrarium PNGs; SRTM, GMTED2010, ETOPO1 and
 national DEMs), cached in `data/tiles/`. `mapkit/relief.py` repairs their known faults:
 zoom 11+ has no depths (capped at 10), seam rows and spikes are median-filtered, and
