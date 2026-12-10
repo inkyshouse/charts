@@ -2,7 +2,7 @@
 
 places/<sheet>.json says *which* features to name (a cartographer's choice); GeoNames
 supplies *where* they are and what they are. Labels are placed greedily by priority
-and dropped when they would collide with each other, the compass rose or the frame.
+and dropped when they would collide with each other, the locator globe or the frame.
 
 GeoNames (https://www.geonames.org) data is CC BY 4.0.
 """

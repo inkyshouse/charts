@@ -2,7 +2,7 @@
 
 Mercator (as on sea charts), muted hypsometric + bathymetric tints over hillshade,
 land and depth contours, sampled soundings, a chart border ticked in degrees and
-minutes, a compass rose and nautical-mile scale. Every sheet in a series uses the
+minutes, a locator globe and nautical-mile scale. Every sheet in a series uses the
 same tints, contour intervals and legend, so sheets can be compared directly.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import patheffects as pe
 from matplotlib.colors import to_rgb
-from matplotlib.patches import Circle, Polygon, Rectangle
+from matplotlib.patches import Circle, Rectangle
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from .palette import load_palette
@@ -169,25 +169,12 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
         _x, y = merc(0, la)
         ax.plot([xmin, xmax], [y, y], color=ink, lw=0.3, alpha=0.35, zorder=5)
 
-    # ---- compass rose: the open-water spot (away from the frame) with least land under it
-    rose_r_in = 0.95
-    rpx = (rose_r_in + 0.2) * w / mw                  # clearance radius in DEM pixels
-    yy, xx = np.mgrid[0:h:8, 0:w:8]
-    small = land[::8, ::8].astype(float)
-    best, best_score = None, 1e9
-    for fy in np.linspace(0.16, 0.84, 15):
-        for fx_ in np.linspace(0.11, 0.89, 21):
-            cy_p, cx_p = (1 - fy) * h, fx_ * w
-            if cy_p - rpx < 0 or cy_p + rpx > h or cx_p - rpx < 0 or cx_p + rpx > w:
-                continue
-            inside = (yy - cy_p) ** 2 + (xx - cx_p) ** 2 < rpx ** 2
-            score = small[inside].mean() + 0.05 * min(fx_, 1 - fx_, fy, 1 - fy) ** 0.5
-            if score < best_score:
-                best, best_score = (fx_, fy), score
-    rfx, rfy = best
-    rcx = xmin + rfx * (xmax - xmin)
-    rcy = ymin + rfy * (ymax - ymin)
-    _rose(ax, rcx, rcy, rose_r_in * per_in, rel["rose_color"], ink, paper, font)
+    # ---- locator globe, lower-right corner of the map
+    globe_r_in = 0.85
+    rcx = xmax - (globe_r_in + 0.28) * per_in
+    rcy = ymin + (globe_r_in + 0.28) * per_in
+    _globe(ax, rcx, rcy, globe_r_in * per_in, bbox, pal, rel, ink, paper)
+    clear_r = globe_r_in * 1.08 + 0.06              # inches kept free of labels and soundings
 
     # ---- place names
     label_boxes, peaks_xy, missing = [], [], []
@@ -195,15 +182,15 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
         from matplotlib.transforms import Bbox
         from .places import draw_places, resolve
         places, missing = resolve(name, bbox)
-        rr = (rose_r_in + 0.12) * per_in
-        (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr * 1.25)])
+        rr = clear_r * per_in
+        (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr)])
         label_boxes, peaks_xy = draw_places(
             fig, ax, places, land, ext, merc, [Bbox([[a0, b0], [a1, b1]])], font, ink, paper,
             rel.get("label_water", "#3d6a80"), rel.get("label_ice", "#5f8496"))
         if missing:
             print(f"  {name}: not found in GeoNames: {', '.join(missing)}")
 
-    # ---- soundings: sparse sampled depths, away from the coast and the rose
+    # ---- soundings: sparse sampled depths, away from the coast and the globe
     dist = distance_transform_edt(~land)              # pixels to nearest land
     px_per_in = w / mw
     rng = np.random.default_rng(7)
@@ -217,7 +204,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
             if r < 0.06 * h or r > 0.94 * h or c < 0.04 * w or c > 0.96 * w:
                 continue
             x, y = X[c], Y[r]
-            if math.hypot(x - rcx, y - rcy) < (rose_r_in + 0.25) * per_in:
+            if math.hypot(x - rcx, y - rcy) < (clear_r + 0.1) * per_in:
                 continue
             d = -elev[r, c]
             if d < 2:
@@ -278,40 +265,56 @@ def chart(name, out_path, palette="nautical", sheet=None, width=12.0, dpi=250, b
     return out_path
 
 
-def _rose(ax, cx, cy, R, color, ink, paper, font):
+def _globe(ax, cx, cy, R, bbox, pal, rel, ink, paper):
+    """Orthographic locator globe centred on the sheet, drawn into the map at (cx, cy), radius R."""
+    import geopandas as gpd
+    from pyproj import Transformer
+    from shapely.affinity import affine_transform
+    from shapely.geometry import Polygon as SPoly
+    from .render import _to_ortho, load_layer
+
+    lon0, lat0, lon1, lat1 = bbox
+    clon, clat = (lon0 + lon1) / 2, (lat0 + lat1) / 2
+    RE = 6_371_000.0
+    k = R / RE
+    fit = [k, 0, 0, k, cx, cy]                       # ortho metres -> map data units
+    color = rel.get("locator_color", "#8c3b67")
     z = 7
-    for rr, lw in [(1.0, 0.9), (0.93, 0.5), (0.80, 0.5)]:
-        ax.add_patch(Circle((cx, cy), R * rr, fill=False, ec=color, lw=lw, zorder=z))
-    for deg in range(0, 360, 5):
-        a = math.radians(deg)
-        r0 = 0.93 if deg % 10 else 0.86
-        if deg % 30 == 0:
-            r0 = 0.80
-        ax.plot([cx + R * r0 * math.sin(a), cx + R * 0.93 * math.sin(a)],
-                [cy + R * r0 * math.cos(a), cy + R * 0.93 * math.cos(a)], color=color, lw=0.45, zorder=z)
-        if deg % 30 == 0:
-            ax.text(cx + R * 0.965 * math.sin(a), cy + R * 0.965 * math.cos(a), f"{deg:03d}" if deg else "",
-                    rotation=-deg, rotation_mode="anchor", ha="center", va="center", fontsize=4.6,
-                    color=color, family=font, zorder=z)
-    # star: 16 points; cardinal, intercardinal, by-points
-    for deg in range(0, 360, 45 // 2):
-        if deg % 90 == 0:
-            L, wd = 0.78, 0.10
-        elif deg % 45 == 0:
-            L, wd = 0.55, 0.08
-        else:
-            L, wd = 0.36, 0.05
-        a = math.radians(deg)
-        tip = (cx + R * L * math.sin(a), cy + R * L * math.cos(a))
-        side = math.radians(deg + 90)
-        left = (cx + R * wd * math.sin(side), cy + R * wd * math.cos(side))
-        right = (cx - R * wd * math.sin(side), cy - R * wd * math.cos(side))
-        zz = z + (3 if deg % 90 == 0 else 2 if deg % 45 == 0 else 1)
-        ax.add_patch(Polygon([(cx, cy), tip, left], closed=True, fc=ink, ec=ink, lw=0.3, zorder=zz))
-        ax.add_patch(Polygon([(cx, cy), tip, right], closed=True, fc=paper, ec=ink, lw=0.3, zorder=zz))
-    ax.add_patch(Circle((cx, cy), R * 0.035, fc=color, ec=ink, lw=0.3, zorder=z + 4))
-    ax.text(cx, cy + R * 1.12, "N", ha="center", va="center", fontsize=11, color=ink, family=font,
-            fontweight="bold", zorder=z)
+    ax.add_patch(Circle((cx, cy), R * 1.08, fc=paper, ec=ink, lw=0.6, zorder=z))
+    ax.add_patch(Circle((cx, cy), R, fc=rel["sea_stops"][1][1], ec="none", zorder=z))
+
+    land, _ = _to_ortho(load_layer("land"), clon, clat)
+    geom = land.geometry.apply(lambda g: affine_transform(g, fit))
+    gpd.GeoSeries(geom.values).plot(ax=ax, color=rel["land_stops"][3][1], edgecolor=pal["coast"], linewidth=0.25,
+                               zorder=z + 0.1)
+
+    # graticule every 30 degrees, front hemisphere only
+    tr = Transformer.from_crs("EPSG:4326", f"+proj=ortho +R={RE} +lon_0={clon} +lat_0={clat}", always_xy=True)
+
+    def visible(lo, la):
+        lo, la, c0, c1 = map(np.radians, (lo, la, clon, clat))
+        return np.sin(la) * np.sin(c1) + np.cos(la) * np.cos(c1) * np.cos(lo - c0) > 0.002
+
+    lines = [(np.full(181, lo), np.linspace(-90, 90, 181)) for lo in range(-180, 180, 30)]
+    lines += [(np.linspace(-180, 180, 361), np.full(361, la)) for la in range(-60, 90, 30)]
+    for lo, la in lines:
+        x, y = tr.transform(lo, la)
+        x, y = np.where(visible(lo, la), cx + x * k, np.nan), np.where(visible(lo, la), cy + y * k, np.nan)
+        ax.plot(x, y, color=ink, lw=0.25, alpha=0.35, zorder=z + 0.2)
+
+    # the sheet's extent
+    n = 40
+    ring = ([(x, lat0) for x in np.linspace(lon0, lon1, n)] + [(lon1, y) for y in np.linspace(lat0, lat1, n)]
+            + [(x, lat1) for x in np.linspace(lon1, lon0, n)] + [(lon0, y) for y in np.linspace(lat1, lat0, n)])
+    xs, ys = tr.transform(*zip(*ring))
+    poly = affine_transform(SPoly(zip(xs, ys)), fit)
+    gpd.GeoSeries([poly]).plot(ax=ax, facecolor=color, alpha=0.3, edgecolor="none", zorder=z + 0.3)
+    gpd.GeoSeries([poly.exterior]).plot(ax=ax, color=color, linewidth=1.1, zorder=z + 0.4)
+    bx0, by0, bx1, by1 = poly.bounds
+    if max(bx1 - bx0, by1 - by0) < 0.22 * R:        # too small to read: ring it as well
+        ax.add_patch(Circle(((bx0 + bx1) / 2, (by0 + by1) / 2), 0.13 * R, fill=False, ec=color, lw=1.0,
+                            zorder=z + 0.4))
+    ax.add_patch(Circle((cx, cy), R, fill=False, ec=ink, lw=0.8, zorder=z + 0.5))
 
 
 def _border(ax, bbox, ext, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_lat):

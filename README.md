@@ -113,8 +113,9 @@ intervals and legend. Each sheet has:
 - muted height and depth tints under a hillshade (`palettes/nautical.json` → `relief`)
 - brown contours every 100 m with labelled 500 m index contours, and blue depth contours
 - soundings sampled from the depth grid (italic, as on charts; not for navigation)
-- a chart border barred in degrees and minutes, a magenta compass rose placed in open
-  water, and nautical-mile and kilometre scale bars (true at the sheet's central latitude)
+- a chart border barred in degrees and minutes, a locator globe in the lower-right corner
+  (orthographic, centred on the sheet, its extent outlined in magenta), and nautical-mile
+  and kilometre scale bars (true at the sheet's central latitude)
 
 Place names: `places/<sheet>.json` lists which features to name (towns, water, capes,
 regions, peaks, ice, islands, lakes, plus sea names with an approximate position). GeoNames
