@@ -9,3 +9,4 @@ numpy>=1.26
 pandas>=2.1
 mapbox-earcut>=1.0
 pypdf>=4
+networkx
