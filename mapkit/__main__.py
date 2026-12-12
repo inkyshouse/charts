@@ -79,6 +79,11 @@ def main():
     c.add_argument("-o", "--out", help="output file (single island only)")
     c.add_argument("--no-labels", action="store_true", help="omit place names")
     c.add_argument("--no-roads", action="store_true", help="omit roads and ferry routes")
+    dl = sub.add_parser("delta", help="Landsat colour-infrared sheet of a river delta (Delta Series)")
+    dl.add_argument("deltas", nargs="*", help="nile-delta, mississippi-delta, yukon-delta, lena-delta")
+    dl.add_argument("--dpi", type=int, default=150)
+    dl.add_argument("--size", help="print page, e.g. 20x20in (writes PDF + PNG at --dpi)")
+    dl.add_argument("--no-labels", action="store_true")
     pr = sub.add_parser("print", help="print-ready island sheets at true size (PDF + 300 dpi PNG)")
     pr.add_argument("islands", nargs="*", help="default: the whole series")
     pr.add_argument("--size", default=None,
@@ -103,6 +108,18 @@ def main():
             print(chart(n, OUT / "print" / f"{n}-{size}", palette=a.palette, sheet=sheet, dpi=a.dpi,
                         page=pg, dem_px=dem_px, formats=a.formats, labels=not a.no_labels,
                         roads_on=not a.no_roads))
+        return
+    if a.cmd == "delta":
+        from .delta import SERIES as DS, delta
+        from .nautical import page_size
+        for n in a.deltas or DS:
+            sheet = (DS.index(n) + 1, len(DS))
+            if a.size:
+                (OUT / "print").mkdir(parents=True, exist_ok=True)
+                print(delta(n, OUT / "print" / f"{n}-{a.size}", sheet=sheet, dpi=a.dpi, page=page_size(a.size),
+                            labels=not a.no_labels))
+            else:
+                print(delta(n, OUT / f"delta-{n}.png", sheet=sheet, dpi=a.dpi, labels=not a.no_labels))
         return
     if a.cmd == "chart":
         from .nautical import SERIES, chart
