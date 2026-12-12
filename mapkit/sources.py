@@ -17,12 +17,16 @@ _tokens = {}
 
 
 def token(collection):
+    """SAS token for a collection's blobs, renewed every 20 minutes (they expire within the hour)."""
+    import time
     import requests
-    if collection not in _tokens:
+    tok, t0 = _tokens.get(collection, (None, 0))
+    if tok is None or time.time() - t0 > 1200:
         r = requests.get(TOKEN.format(collection), timeout=60)
         r.raise_for_status()
-        _tokens[collection] = r.json()["token"]
-    return _tokens[collection]
+        tok = r.json()["token"]
+        _tokens[collection] = (tok, time.time())
+    return tok
 
 
 def search(collection, bbox, dates, months=None, query=None, sortkey=None, limit=400):
@@ -65,19 +69,19 @@ def _composite(items, collection, crs, ext, shape, bands, mask_band, bad_fn, sca
     h, w = shape
     tf = from_bounds(xmin, ymin, xmax, ymax, w, h)
     dst = crs.to_wkt()
-    tok = token(collection)
     obs = np.full((keep, h, w, len(bands)), np.nan, np.float16)
     n = np.zeros((h, w), np.uint8)
 
     def one(it):
         try:
             if mask_band:
+                tok = token(collection)
                 m = _warp(it["assets"][mask_band], tok, dst, tf, shape, Resampling.nearest)
                 bad = bad_fn(m)
                 if bad.all():
                     return it, None, None
             else:
-                bad = None
+                bad, tok = None, token(collection)
             arr = [_warp(it["assets"][b], tok, dst, tf, shape, Resampling.average) for b in bands]
             return it, bad, arr
         except Exception as e:                       # a missing or unreadable file: skip that scene
