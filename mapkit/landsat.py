@@ -83,7 +83,7 @@ def _warp(href, token, dst_crs, transform, shape, resampling):
     import rasterio
     from rasterio.vrt import WarpedVRT
     env = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="2",
-               CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", VSI_CACHE="TRUE")
+               CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.tiff", VSI_CACHE="TRUE")
     with rasterio.Env(**env), rasterio.open(f"{href}?{token}") as src, \
             WarpedVRT(src, crs=dst_crs, transform=transform, width=shape[1], height=shape[0],
                       resampling=resampling, nodata=0) as v:
