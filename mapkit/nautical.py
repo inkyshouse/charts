@@ -826,11 +826,13 @@ def _frontier_legend(fig, W, H, L, ex, rel, ink, font, road_style=None, paper=No
         fig.text(x3 + 0.45 / W, y, "Main road, c. 1943", fontsize=6.5, family=font, color=ink, va="center")
 
 
-def _scale(fig, W, H, Rm, per_in, ink, paper, font):
+def _scale(fig, W, H, Rm, per_in, ink, paper, font, miles="nautical"):
     m_per_in = per_in                               # conformal conic: ~true scale everywhere
     target = 2.2 * m_per_in
     right = 1 - Rm / W
-    for row, (unit, size, label) in enumerate([(NM, [1, 2, 5, 10, 20, 25, 50, 100], "Nautical miles"),
+    first = ((NM, [1, 2, 5, 10, 20, 25, 50, 100], "Nautical miles") if miles == "nautical" else
+             (1609.344, [1, 2, 5, 10, 20, 25, 50, 100], "Miles"))
+    for row, (unit, size, label) in enumerate([first,
                                                (1000, [1, 2, 5, 10, 20, 25, 50, 100, 200], "Kilometres")]):
         n_units = max(s for s in size if s * unit <= target)
         L_in = n_units * unit / m_per_in

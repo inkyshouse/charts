@@ -227,7 +227,7 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
                 fig.add_artist(plt.Line2D([cx_ / width, (cx_ + sw) / width], [cy_ / H, cy_ / H], color=c_,
                                           lw=w_ * 1.6, transform=fig.transFigure))
             fig.text((cx_ + sw + gap) / width, cy_ / H, txt, fontsize=7, family=font, color=ink, va="center")
-    _scale(fig, width, H, Rm, per_in, ink, paper, font)
+    _scale(fig, width, H, Rm, per_in, ink, paper, font, miles="statute")
 
     dates = sorted(it["date"] for it in use)
     yrs = sorted({d[:4] for d in dates})
