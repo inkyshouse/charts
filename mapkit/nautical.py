@@ -45,13 +45,16 @@ EXTRA = {
         water=dict(lakes=[("jrc", 60)]), streams=3.0,
         # Highway 101, Texada's main road and the ferries; Natural Earth kept only for Vancouver Island
         keep_ne_roads=(-125.2, 49.3, -124.72, 49.74), route_cc="CA",
+        # the north entrance of Agamemnon Channel by Earls Cove is closed on the elevation grid
+        channels=[([(-124.004, 49.785), (-124.0025, 49.772), (-124.003, 49.760)], 450)],
         routes=[
             dict(cls="major", ref="101", via=["Lund", "Sliammon", "Wildwood", "Cranberry", "Westview",
                                               "Myrtle Point", "Lang Bay", "Stillwater", (-124.1765, 49.7825)]),
             dict(cls="road", via=[(-124.6185, 49.7965), "Van Anda", "Gillies Bay"]),
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.6195, 49.7960)]),     # Powell River - Texada
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.9240, 49.7415)]),     # Powell River - Comox
-            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.0108, 49.7529)]),     # Saltery Bay - Earls Cove
+            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.004, 49.781), (-124.0084, 49.7545)]),
+            # Saltery Bay - Earls Cove: along Nelson Island's north shore, round its NE corner into the cove
             dict(cls="taxi", via=[(-124.7612, 49.9805), (-124.8090, 49.9430)]),      # Lund - Savary Island
         ],
         note=("Lakes from JRC Global Surface Water (water in 60% or more of observations, 1984–2021); "
@@ -264,6 +267,16 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     else:
         land = elev > 0
         sea, lakes = ~land, np.zeros_like(land)
+    if ex.get("channels"):     # narrow passages the elevation grid has closed: (lon/lat line, width m)
+        from rasterio.features import rasterize
+        from rasterio.transform import from_bounds
+        from shapely.geometry import LineString
+        tf_ = from_bounds(xmin, ymin, xmax, ymax, elev.shape[1], elev.shape[0])
+        geoms = [LineString(np.column_stack(geo.fwd(*np.asarray(ln, float).T))).buffer(wd / 2)
+                 for ln, wd in ex["channels"]]
+        chan = rasterize(((g_, 1) for g_ in geoms), out_shape=elev.shape, transform=tf_).astype(bool)
+        sea, land, lakes = sea | chan, land & ~chan, lakes & ~chan
+        elev = np.where(chan, np.minimum(elev, -8.0), elev).astype(np.float32)
 
     # ---- relief image: tints x hillshade
     rgb = np.where(land[..., None], _ramp(np.maximum(elev, 0), rel["land_stops"]),
