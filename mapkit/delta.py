@@ -144,9 +144,21 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
         ax.plot(x, y, color=IMG_GRID, lw=0.3, alpha=0.4, zorder=5)
 
     # ---- distributary branches, traced along the wettest ground
-    branch_boxes = []
+    branch_boxes, branch_paths, wet_shapes = [], [], []
+    if wetness is not None:                  # the wet fan as polygons, for the watershed overview
+        from rasterio.features import shapes as _shapes
+        from rasterio.transform import from_bounds as _fb
+        from shapely.geometry import shape as _shape
+        f_ = max(1, int(np.ceil(max(wetness.shape) / 500)))
+        wm = gaussian_filter(wetness[::f_, ::f_], 1.5) > -0.08
+        wm = binary_opening(wm, iterations=1)
+        tf_ = _fb(xmin, ymin, xmax, ymax, wm.shape[1], wm.shape[0])
+        wet_shapes = [_shape(g_).simplify((xmax - xmin) / 400) for g_, v in
+                      _shapes(wm.astype(np.uint8), mask=wm, transform=tf_) if v == 1]
+        wet_shapes = [g_ for g_ in wet_shapes if g_.area > ((xmax - xmin) / 60) ** 2]
     if wetness is not None and name in BRANCHES:
-        branch_boxes = _branches(ax, BRANCHES[name], wetness, geo, ext, per_in, font)
+        branch_paths = []
+        branch_boxes = _branches(ax, BRANCHES[name], wetness, geo, ext, per_in, font, keep=branch_paths)
 
     # ---- main roads (Natural Earth), dark lines with a pale casing so they read over the imagery
     roads = None
@@ -233,7 +245,8 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     _scale(fig, width, H, Rm, per_in, ink, paper, font, miles="statute")
     if BAND:
         from .basin import basin
-        _watershed(fig, width, H, L, Rm, 2.05, 2.25 + BAND - 0.55, basin(name, log=log), geo, font, ink, paper)
+        _watershed(fig, width, H, L, Rm, 2.05, 2.25 + BAND - 0.55, basin(name, log=log), geo, font, ink, paper,
+                   delta_paths=branch_paths, delta_wet=wet_shapes)
 
     dates = sorted(it["date"] for it in use)
     yrs = sorted({d[:4] for d in dates})
@@ -266,7 +279,7 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     return ", ".join(str(o) for o in outs)
 
 
-def _branches(ax, branches, wetness, geo, ext, per_in, font):
+def _branches(ax, branches, wetness, geo, ext, per_in, font, keep=None):
     """Route each named branch through its waypoints along the wettest ground; draw it with a taper where it
     dies out in the swamp, and set its name along the curve of the channel."""
     from matplotlib.collections import LineCollection
@@ -308,6 +321,8 @@ def _branches(ax, branches, wetness, geo, ext, per_in, font):
             alpha = 0.35 + 0.65 * (1 - t ** 2)
         else:
             lw, alpha = np.full(len(um), core), np.ones(len(um))
+        if keep is not None:
+            keep.append((xy, wgt, ends))
         segs = np.stack([xy[:-1], xy[1:]], axis=1)
         casing = [(0.06, 0.13, 0.17, 0.55 * a_) for a_ in alpha]
         water = [(0.81, 0.94, 1.0, a_) for a_ in alpha]
@@ -447,7 +462,7 @@ PROFILE_LINE = "#2f5f78"
 DELTA_TINT = "#cfe0c0"
 
 
-def _watershed(fig, W, H, L, Rm, y0, y1, bas, geo, font, ink, paper):
+def _watershed(fig, W, H, L, Rm, y0, y1, bas, geo, font, ink, paper, delta_paths=(), delta_wet=()):
     """Band under the map: the main stem's long profile (left) and the whole catchment (right)."""
     from pyproj import Transformer
     import geopandas as gpd
@@ -552,7 +567,26 @@ def _watershed(fig, W, H, L, Rm, y0, y1, bas, geo, font, ink, paper):
                   ls=(0, (2, 1.5)) if st["dry"] else "-", zorder=4, solid_capstyle="round")
     p = np.asarray(bas["profile"]["lonlat"])
     x, y = to(p[:, 0], p[:, 1])
-    m_ax.plot(x, y, color=PROFILE_LINE, lw=1.1, zorder=5, solid_capstyle="round")
+    up = np.asarray(bas["profile"]["km"]) <= bas["outlet_km"] + 1e-6
+    if not delta_paths:
+        up[:] = True
+    m_ax.plot(x[up], y[up], color=PROFILE_LINE, lw=1.1, zorder=5, solid_capstyle="round")
+    # the delta as on the main map: the wet fan and its named channels, dying channels tapering out
+    back = Transformer.from_crs(geo.crs, 4326, always_xy=True).transform
+    if delta_wet:
+        from shapely.ops import transform as stf
+        wet = gpd.GeoSeries([stf(lambda a, b: to(*back(a, b)), g_) for g_ in delta_wet], crs=crs)
+        wet.plot(ax=m_ax, color="#9dc59a", edgecolor="none", alpha=0.85, zorder=4.2)
+    from matplotlib.collections import LineCollection
+    for xy, wgt, ends in delta_paths:
+        a, b = to(*back(xy[:, 0], xy[:, 1]))
+        u = np.linspace(0, 1, len(a) - 1)
+        lw = np.full(len(u), 0.9 * wgt)
+        if ends:
+            lw = 0.1 + (0.9 * wgt - 0.1) * (1 - np.clip((u - 0.55) / 0.45, 0, 1)) ** 1.4
+        segs = np.stack([np.column_stack([a[:-1], b[:-1]]), np.column_stack([a[1:], b[1:]])], axis=1)
+        m_ax.add_collection(LineCollection(segs, linewidths=lw, colors=PROFILE_LINE, capstyle="round",
+                                           zorder=5))
     m_ax.plot(x[:1], y[:1], "o", ms=3, color=PROFILE_LINE, zorder=6)
     m_ax.plot(frx, fry, color="#b3262e", lw=0.9, zorder=7)
     for nm, lo, la in bas["labels"]["countries"]:
