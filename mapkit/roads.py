@@ -76,8 +76,10 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
 
     spec: list of dicts {"cls": "major"|"road"|"ferry"|"taxi", "ref": str, "via": [place name or [lon, lat], ...]}.
     Roads follow the least-cost path between waypoints over the DEM (cost rises with slope, water is
-    impassable), so they hug coasts and valleys like the real road; ferry and water-taxi routes run
-    straight between terminals, each end snapped to the nearest open water.
+    impassable), so they hug coasts and valleys like the real road. Ferry and water-taxi routes are
+    steered through open water: land is impassable and the cost rises close to shore, so a route
+    leaves its harbour, rounds headlands and islands with sea room, then is straightened into the
+    few long legs a vessel actually steers.
     """
     import geopandas as gpd
     from scipy.ndimage import distance_transform_edt
@@ -100,7 +102,12 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
         lon0, lat0, lon1, lat1 = bbox
         d = d[(d.lon > lon0) & (d.lon < lon1) & (d.lat > lat0) & (d.lat < lat1) & d.fcode.str.startswith("PPL")]
     _, (ir, ic) = distance_transform_edt(wat, return_indices=True)        # nearest water cell
-    _, (lr, lc) = distance_transform_edt(~wat, return_indices=True)       # nearest land cell
+    dland, (lr, lc) = distance_transform_edt(~wat, return_indices=True)   # nearest land cell
+    dland = dland * cell
+    # keep ~0.5 km off the shore; narrow channels that the elevation grid has pinched shut (under ~1 km
+    # across) may be crossed at a high price, anything wider stays impassable
+    dwat = distance_transform_edt(~wat) * cell
+    sea_cost = np.where(wat, 1 + 6 * np.exp(-dland / 350.0), np.where(dwat < 500, 25.0, 1e6))
 
     def rc(p):
         if isinstance(p, str):
@@ -122,7 +129,12 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
             a, b = pts[0], pts[-1]
             pts[0] = (int(ir[a]), int(ic[a])) if not wat[a] else a
             pts[-1] = (int(ir[b]), int(ic[b])) if not wat[b] else b
-            line = xy(*zip(*pts))
+            pts = [(int(ir[p]), int(ic[p])) if not wat[p] else p for p in pts]
+            path = []
+            for a, b in zip(pts, pts[1:]):
+                seg, _ = route_through_array(sea_cost, a, b, fully_connected=True, geometric=True)
+                path += seg if not path else seg[1:]
+            line = _sail(xy(*zip(*path)), wat, ext, cell, dland)
         else:
             pts = [(int(lr[p]), int(lc[p])) if wat[p] else p for p in pts]
             path = []
@@ -132,3 +144,44 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
             line = _chaikin(xy(*zip(*path))[::2], 3)
         rows.append(dict(cls=s["cls"], ref=s.get("ref", ""), geometry=LineString(line)))
     return gpd.GeoDataFrame(rows, geometry="geometry", crs=crs)
+
+
+def _sail(line, wat, ext, cell, dland=None, room=200.0, harbour=1200.0):
+    """Straighten a routed water path into a few legs, then round the turns.
+
+    A leg may not cross land (except where the routed path itself crossed a channel the elevation
+    grid had pinched shut) and, away from the terminals, keeps `room` metres off the shore.
+    """
+    from shapely.geometry import LineString
+    from scipy.ndimage import binary_dilation
+    from .streams import _chaikin
+    xmin, xmax, ymin, ymax = ext
+    hh, ww = wat.shape
+
+    def cells(ls, step=0.5):
+        n = max(2, int(ls.length / (cell * step)))
+        u = np.linspace(0, 1, n)
+        pts = np.array([ls.interpolate(t, normalized=True).coords[0] for t in u])
+        r = np.clip(((ymax - pts[:, 1]) / cell).astype(int), 0, hh - 1)
+        c = np.clip(((pts[:, 0] - xmin) / cell).astype(int), 0, ww - 1)
+        return u * ls.length, r, c
+
+    ls = LineString(line)
+    _, r0, c0 = cells(ls)
+    crossed = np.zeros_like(wat)
+    crossed[r0[~wat[r0, c0]], c0[~wat[r0, c0]]] = True
+    ok_land = binary_dilation(crossed, iterations=3)
+
+    def bad(cand):
+        along, r, c = cells(cand)
+        b = ~wat[r, c] & ~ok_land[r, c]
+        if dland is not None:
+            sea_room = (along > harbour) & (along < cand.length - harbour) & wat[r, c]
+            b = b | (sea_room & (dland[r, c] < room))
+        return int(b.sum())
+
+    for tol in (40, 25, 15, 9, 5, 3):
+        sm = LineString(_chaikin(np.asarray(ls.simplify(tol * cell).coords), 3))
+        if bad(sm) <= 2:
+            return np.asarray(sm.coords)
+    return np.asarray(LineString(_chaikin(np.asarray(ls.simplify(1.5 * cell).coords), 3)).coords)
