@@ -68,6 +68,9 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     style = STYLE.get(name, "cir")
     L, Rm, T, B = MARGINS
     B = 2.25
+    from .basin import BASINS
+    BAND = 3.0 if name in BASINS else 0.0            # watershed profile + overview band under the map
+    B += BAND
     H_page = None
     if page:
         H_page = DESIGN_W * page[1] / page[0]
@@ -228,6 +231,9 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
                                           lw=w_ * 1.6, transform=fig.transFigure))
             fig.text((cx_ + sw + gap) / width, cy_ / H, txt, fontsize=7, family=font, color=ink, va="center")
     _scale(fig, width, H, Rm, per_in, ink, paper, font, miles="statute")
+    if BAND:
+        from .basin import basin
+        _watershed(fig, width, H, L, Rm, 2.05, 2.25 + BAND - 0.55, basin(name, log=log), geo, font, ink, paper)
 
     dates = sorted(it["date"] for it in use)
     yrs = sorted({d[:4] for d in dates})
@@ -239,13 +245,17 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
             f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the "
             f"bars. Mosaic of {len(use)} Landsat 8-9 scenes ({mon}, "
             f"{yrs[0] if yrs[0] == yrs[-1] else yrs[0] + '–' + yrs[-1]}): each pixel is the "
-            "median of its cloud-free observations, so no single date is shown.")
+            "median of its cloud-free observations, so no single date is shown."
+            + (" Watershed and river profile traced from a ~600 m elevation grid with the main rivers burned in; "
+               "the traced channel skips small meanders, so the length is a little shorter than the river's."
+               if BAND else ""))
     import textwrap
     fig.text(L / width, 0.32 / H, "\n".join(textwrap.wrap(note, 250)), fontsize=6.5, family=font, color=ink,
              alpha=0.8, va="bottom", linespacing=1.5)
     from .places import ATTRIBUTION as PLACE_ATTR
     fig.text(L / width, 0.17 / H, LS.ATTRIBUTION + ".  " + (PLACE_ATTR + ".  " if labels else "")
-             + ("Roads: Natural Earth." if roads is not None and len(roads) else ""), fontsize=6.5,
+             + ("Roads: Natural Earth.  " if roads is not None and len(roads) else "")
+             + ("Elevation: Terrain Tiles (AWS Open Data)." if BAND else ""), fontsize=6.5,
              family=font, color=ink, alpha=0.8)
     if not page:
         fig.savefig(out_path, dpi=dpi, facecolor=paper)
@@ -430,3 +440,153 @@ def _flood_cycle(fig, ax, font, ink, paper):
     (px1, py1) = fig.transFigure.transform((x0 + bw, y0 + bh))
     del r
     return Bbox([[px0 - 4, py0 - 4], [px1 + 4, py1 + 4]])
+
+
+PROFILE_FILL = "#e8dcc4"
+PROFILE_LINE = "#2f5f78"
+DELTA_TINT = "#cfe0c0"
+
+
+def _watershed(fig, W, H, L, Rm, y0, y1, bas, geo, font, ink, paper):
+    """Band under the map: the main stem's long profile (left) and the whole catchment (right)."""
+    from pyproj import Transformer
+    import geopandas as gpd
+    from shapely.geometry import shape, box as sbox
+    km, m = np.asarray(bas["profile"]["km"]), np.asarray(bas["profile"]["m"])
+    gap, ov_w = 0.35, 3.85
+    pw = W - L - Rm - ov_w - gap
+    hgt = y1 - y0
+    # ---------------- long profile
+    fig.text(L / W, (y1 - 0.02) / H, f"THE {bas['name'].upper()} FROM SOURCE TO {bas['end_name'].upper()}",
+             fontsize=8, family=font, color=ink, fontweight="bold", va="top")
+    ax = fig.add_axes([(L + 0.45) / W, (y0 + 0.38) / H, (pw - 0.55) / W, (hgt - 0.75) / H])
+    ax.set_facecolor("none")
+    lo_m = np.floor((m.min() - 120) / 100) * 100
+    hi_m = np.ceil((m.max() + 150) / 100) * 100
+    ax.fill_between(km, lo_m, m, color=PROFILE_FILL, lw=0)
+    ok = bas["outlet_km"]
+    ax.axvspan(ok, km[-1], color=DELTA_TINT, lw=0, zorder=0.5)
+    ax.text((ok + km[-1]) / 2, hi_m - 30, "Okavango\nDelta\n(this sheet)", fontsize=5.8, family=font,
+            color=ink, ha="center", va="top", style="italic", linespacing=1.1)
+    ax.plot(km, m, color=PROFILE_LINE, lw=1.3, solid_capstyle="round")
+    ax.plot([0], [m[0]], "o", ms=3.2, color=PROFILE_LINE)
+    ax.annotate(f"Source of the Cubango, {m[0]:,.0f} m", (0, m[0]), (7, 3), textcoords="offset points",
+                fontsize=6, family=font, color=ink, va="bottom")
+    for nm, d, e in bas["marks"]:
+        ax.plot([d, d], [lo_m, e], color=ink, lw=0.4, ls=(0, (2, 2)), alpha=0.7)
+        ax.plot([d], [e], "o", ms=2.4, color=ink)
+        last = nm == bas["end_name"]
+        ax.annotate(f"{nm}\n{e:,.0f} m", (d, e), (-3 if last else 0, 16), textcoords="offset points",
+                    fontsize=6, family=font, color=ink, ha="right" if last else "center", va="bottom",
+                    linespacing=1.1)
+    ax.set_xlim(0, km[-1])
+    ax.set_ylim(lo_m, hi_m)
+    for k_, sp in ax.spines.items():
+        sp.set_visible(k_ in ("bottom", "left"))
+        sp.set_color(ink)
+        sp.set_linewidth(0.5)
+    ax.tick_params(colors=ink, labelsize=6, length=2, width=0.5, pad=1.5)
+    for t in ax.get_xticklabels() + ax.get_yticklabels():
+        t.set_family(font)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel("Kilometres from the source, along the river", fontsize=6.3, family=font, color=ink,
+                  labelpad=2)
+    ax.set_ylabel("Metres above sea level", fontsize=6.3, family=font, color=ink, labelpad=2)
+    bb = ax.get_position()
+    ve = (km[-1] * 1000 / (bb.width * W)) / ((hi_m - lo_m) / (bb.height * H))
+    ax.text(0.5, 0.97, f"vertical scale exaggerated about {round(ve, -2):,.0f}\u00d7", transform=ax.transAxes,
+            fontsize=5.6, family=font, color=ink, style="italic", ha="center", va="top", alpha=0.85)
+
+    # ---------------- overview of the whole catchment
+    x0 = W - Rm - ov_w
+    fig.add_artist(Rectangle((x0 / W, y0 / H), ov_w / W, hgt / H, transform=fig.transFigure, fc="none",
+                             ec=ink, lw=0.6))
+    fig.text((x0 + 0.1) / W, (y1 - 0.1) / H, "THE WHOLE WATERSHED", fontsize=7.5, family=font, color=ink,
+             fontweight="bold", va="top")
+    out = shape(bas["outline"])
+    lon0, lat0, lon1, lat1 = out.bounds
+    crs = f"+proj=laea +lat_0={(lat0 + lat1) / 2:.2f} +lon_0={(lon0 + lon1) / 2:.2f} +datum=WGS84 +units=m"
+    to = Transformer.from_crs(4326, crs, always_xy=True).transform
+    mw_in = 2.15
+    m_ax = fig.add_axes([(x0 + 0.1) / W, (y0 + 0.1) / H, mw_in / W, (hgt - 0.38) / H])
+    m_ax.set_axis_off()
+    g_out = gpd.GeoSeries([out], crs=4326).to_crs(crs)
+    fx0, fx1, fy0, fy1 = geo.ext                       # this sheet's frame, traced in the inset's projection
+    t = np.linspace(0, 1, 30)
+    ex = np.r_[fx0 + (fx1 - fx0) * t, np.full(30, fx1), fx1 - (fx1 - fx0) * t, np.full(30, fx0)]
+    ey = np.r_[np.full(30, fy0), fy0 + (fy1 - fy0) * t, np.full(30, fy1), fy1 - (fy1 - fy0) * t]
+    frx, fry = to(*Transformer.from_crs(geo.crs, 4326, always_xy=True).transform(ex, ey))
+    bx0, by0, bx1, by1 = g_out.total_bounds
+    bx0, by0, bx1, by1 = min(bx0, frx.min()), min(by0, fry.min()), max(bx1, frx.max()), max(by1, fry.max())
+    pad = 0.06 * max(bx1 - bx0, by1 - by0)
+    # fit the basin in the axes keeping true proportions
+    aw, ah = mw_in, hgt - 0.38
+    cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    sc = max((bx1 - bx0 + 2 * pad) / aw, (by1 - by0 + 2 * pad) / ah)
+    m_ax.set_xlim(cx - sc * aw / 2, cx + sc * aw / 2)
+    m_ax.set_ylim(cy - sc * ah / 2, cy + sc * ah / 2)
+    view = gpd.GeoSeries([sbox(*m_ax.get_xlim()[:1], m_ax.get_ylim()[0], m_ax.get_xlim()[1],
+                               m_ax.get_ylim()[1])], crs=crs)
+    m_ax.add_artist(Rectangle((0, 0), 1, 1, transform=m_ax.transAxes, fc="#f1ece2", ec="none", zorder=0))
+    try:
+        cn = gpd.read_file("zip://" + str(Path(__file__).resolve().parent.parent / "data" / "naturalearth" /
+                                          "ne_10m_admin_0_countries.zip")).to_crs(crs)
+        cn = gpd.clip(cn, view.iloc[0])
+        cn.boundary.plot(ax=m_ax, color=ink, lw=0.35, ls=(0, (3, 1.5)), alpha=0.6, zorder=2)
+    except Exception:
+        pass
+    g_out.plot(ax=m_ax, color="#d7e6dc", edgecolor="none", zorder=1)
+    if bas.get("dry_outline"):
+        gpd.GeoSeries([shape(bas["dry_outline"])], crs=4326).to_crs(crs).plot(
+            ax=m_ax, color="#ece4d2", edgecolor="none", hatch="////", zorder=1.1)
+        for c in m_ax.collections[-1:]:
+            c.set_edgecolor("#b9a989")
+            c.set_linewidth(0)
+    g_out.boundary.plot(ax=m_ax, color=ink, lw=0.7, zorder=3)
+    for st in bas["streams"]:
+        xy = np.asarray(st["lonlat"])
+        x, y = to(xy[:, 0], xy[:, 1])
+        lw = 0.2 + 0.45 * np.log10(max(st["km2"], 2500) / 2500)
+        m_ax.plot(x, y, color=PROFILE_LINE, lw=lw, alpha=0.55 if st["dry"] else 0.9,
+                  ls=(0, (2, 1.5)) if st["dry"] else "-", zorder=4, solid_capstyle="round")
+    p = np.asarray(bas["profile"]["lonlat"])
+    x, y = to(p[:, 0], p[:, 1])
+    m_ax.plot(x, y, color=PROFILE_LINE, lw=1.1, zorder=5, solid_capstyle="round")
+    m_ax.plot(x[:1], y[:1], "o", ms=3, color=PROFILE_LINE, zorder=6)
+    m_ax.plot(frx, fry, color="#b3262e", lw=0.9, zorder=7)
+    for nm, lo, la in bas["labels"]["countries"]:
+        a, b = to(lo, la)
+        m_ax.text(a, b, nm, fontsize=4.8, family=font, color=ink, alpha=0.6, ha="center", va="center",
+                  zorder=8, clip_on=True)
+    import matplotlib.patheffects as pe_
+    halo = [pe_.withStroke(linewidth=1.6, foreground="#f1ece2")]
+    for nm, lo, la in bas["labels"]["rivers"]:
+        a, b = to(lo, la)
+        m_ax.text(a, b, nm, fontsize=5.4, family=font, color=PROFILE_LINE, style="italic", ha="center",
+                  va="center", zorder=8, clip_on=True, path_effects=halo)
+    a, b = to(*bas["source"])
+    m_ax.annotate("Source", (a, b), (0, 5), textcoords="offset points", fontsize=5.4, family=font, color=ink,
+                  ha="center", va="bottom", zorder=8)
+    # facts column
+    tx = x0 + 0.1 + mw_in + 0.12
+    act = bas["area_km2"] - bas["dry_area_km2"]
+
+    def rnd(v, k=1000):
+        return f"{round(v / k) * k:,.0f}"
+    facts = [("Watershed area", f"{rnd(bas['area_km2'])} km\u00b2", f"{rnd(bas['area_km2'] / 2.58999, 1000)} sq mi"),
+             ("Area that floods", f"{rnd(act)} km\u00b2", "the Cubango and Cuito\nin the Angolan highlands")]
+    if bas.get("dry_name"):
+        facts.append((f"Dry {bas['dry_name']} valley", f"{rnd(bas['dry_area_km2'])} km\u00b2",
+                      "Namibia; water seldom\nreaches the river"))
+    facts.append(("River length", f"{rnd(bas['length_km'], 10)} km",
+                  f"{rnd(bas['length_km'] / 1.609344, 10)} mi, source to {bas['end_name']}"))
+    ty = y1 - 0.42
+    for head, big, small in facts:
+        fig.text(tx / W, ty / H, head.upper(), fontsize=5.4, family=font, color=ink, alpha=0.75, va="top")
+        fig.text(tx / W, (ty - 0.12) / H, big, fontsize=9, family=font, color=ink, fontweight="bold", va="top")
+        fig.text(tx / W, (ty - 0.31) / H, small, fontsize=5.4, family=font, color=ink, style="italic",
+                 va="top", linespacing=1.15, alpha=0.85)
+        ty -= 0.38 + 0.11 * small.count("\n") + 0.08
+    m_ax.text(0.97, 0.97, "\u2014 this sheet", transform=m_ax.transAxes, fontsize=5.4, family=font,
+              color="#b3262e", ha="right", va="top", zorder=9)
