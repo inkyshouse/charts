@@ -186,8 +186,26 @@ def _sail(line, wat, ext, cell, dland=None, room=450.0, harbour=500.0):
             b = b | (sea_room & (dland[r, c] < np.minimum(room, need[r, c])))
         return int(b.sum())
 
+    def smooth(cand):
+        """ease the bends: resample evenly, then a Gaussian pass that keeps both terminals fixed"""
+        from scipy.ndimage import gaussian_filter1d
+        n = max(8, int(cand.length / 60.0))
+        pts = np.array([cand.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, n)])
+        for sig_m in (900, 650, 450, 300, 180):
+            sg = sig_m / (cand.length / (n - 1))
+            if sg < 1:
+                break
+            pad = int(3 * sg) + 1
+            ext_ = np.vstack([np.repeat(pts[:1], pad, 0), pts, np.repeat(pts[-1:], pad, 0)])
+            sm_ = np.column_stack([gaussian_filter1d(ext_[:, k], sg) for k in (0, 1)])[pad:-pad]
+            sm_[0], sm_[-1] = pts[0], pts[-1]
+            out = LineString(sm_)
+            if bad(out) <= 2:
+                return out
+        return cand
+
     for tol in (40, 25, 15, 9, 5, 3):
         sm = LineString(_chaikin(np.asarray(ls.simplify(tol * cell).coords), 3))
         if bad(sm) <= 2:
-            return np.asarray(sm.coords)
-    return np.asarray(LineString(_chaikin(np.asarray(ls.simplify(1.5 * cell).coords), 3)).coords)
+            return np.asarray(smooth(sm).coords)
+    return np.asarray(smooth(LineString(_chaikin(np.asarray(ls.simplify(1.5 * cell).coords), 3))).coords)
