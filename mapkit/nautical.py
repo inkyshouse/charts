@@ -46,14 +46,14 @@ EXTRA = {
         # Highway 101, Texada's main road and the ferries; Natural Earth kept only for Vancouver Island
         keep_ne_roads=(-125.2, 49.3, -124.72, 49.74), route_cc="CA",
         # the north entrance of Agamemnon Channel by Earls Cove is closed on the elevation grid
-        channels=[([(-124.004, 49.785), (-124.0025, 49.772), (-124.003, 49.760)], 450)],
+        channels=[([(-124.0015, 49.788), (-124.0015, 49.772), (-124.002, 49.760)], 650)],
         routes=[
             dict(cls="major", ref="101", via=["Lund", "Sliammon", "Wildwood", "Cranberry", "Westview",
                                               "Myrtle Point", "Lang Bay", "Stillwater", (-124.1765, 49.7825)]),
             dict(cls="road", via=[(-124.6185, 49.7965), "Van Anda", "Gillies Bay"]),
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.6195, 49.7960)]),     # Powell River - Texada
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.9240, 49.7415)]),     # Powell River - Comox
-            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.004, 49.781), (-124.0084, 49.7545)]),
+            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.0015, 49.786), (-124.0084, 49.7545)]),
             # Saltery Bay - Earls Cove: along Nelson Island's north shore, round its NE corner into the cove
             dict(cls="taxi", via=[(-124.7612, 49.9805), (-124.8090, 49.9430)]),      # Lund - Savary Island
         ],

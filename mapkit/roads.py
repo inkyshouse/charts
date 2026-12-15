@@ -104,10 +104,10 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
     _, (ir, ic) = distance_transform_edt(wat, return_indices=True)        # nearest water cell
     dland, (lr, lc) = distance_transform_edt(~wat, return_indices=True)   # nearest land cell
     dland = dland * cell
-    # keep ~0.5 km off the shore; narrow channels that the elevation grid has pinched shut (under ~1 km
+    # keep ~1 km off the shore where there is room; narrow channels that the elevation grid has pinched shut (under ~1 km
     # across) may be crossed at a high price, anything wider stays impassable
     dwat = distance_transform_edt(~wat) * cell
-    sea_cost = np.where(wat, 1 + 6 * np.exp(-dland / 350.0), np.where(dwat < 500, 25.0, 1e6))
+    sea_cost = np.where(wat, 1 + 12 * np.exp(-dland / 600.0), np.where(dwat < 500, 25.0, 1e6))
 
     def rc(p):
         if isinstance(p, str):
@@ -146,7 +146,7 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
     return gpd.GeoDataFrame(rows, geometry="geometry", crs=crs)
 
 
-def _sail(line, wat, ext, cell, dland=None, room=200.0, harbour=1200.0):
+def _sail(line, wat, ext, cell, dland=None, room=450.0, harbour=900.0):
     """Straighten a routed water path into a few legs, then round the turns.
 
     A leg may not cross land (except where the routed path itself crossed a channel the elevation
@@ -171,13 +171,19 @@ def _sail(line, wat, ext, cell, dland=None, room=200.0, harbour=1200.0):
     crossed = np.zeros_like(wat)
     crossed[r0[~wat[r0, c0]], c0[~wat[r0, c0]]] = True
     ok_land = binary_dilation(crossed, iterations=3)
+    need = np.full(wat.shape, room)
+    if dland is not None:          # the routed path's own clearance, spread to its neighbourhood
+        from scipy.ndimage import grey_dilation
+        own = np.full(wat.shape, room)
+        own[r0, c0] = np.minimum(dland[r0, c0] * 0.8, room)
+        need = -grey_dilation(-own, size=7)
 
     def bad(cand):
         along, r, c = cells(cand)
         b = ~wat[r, c] & ~ok_land[r, c]
-        if dland is not None:
+        if dland is not None:      # in a narrow passage, ask no more room than the routed path had there
             sea_room = (along > harbour) & (along < cand.length - harbour) & wat[r, c]
-            b = b | (sea_room & (dland[r, c] < room))
+            b = b | (sea_room & (dland[r, c] < np.minimum(room, need[r, c])))
         return int(b.sum())
 
     for tol in (40, 25, 15, 9, 5, 3):
