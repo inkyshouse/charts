@@ -30,12 +30,21 @@ ISLANDS = {
     "iceland": ("Iceland", "Ísland", (-24.9, 63.1, -12.9, 66.75)),
     "kerguelen": ("Kerguelen Islands", "Îles Kerguelen", (68.55, -50.05, 70.65, -48.5)),
     "palestine": ("Palestine", "under British Mandate, 1943", (34.15, 29.4, 35.95, 33.45)),
+    "powell-river": ("Powell River", "Malaspina Strait, with Texada and Savary Islands", (-124.95, 49.45, -124.0, 50.07)),
 }
 SERIES = ["nova-scotia", "iceland", "kerguelen"]
 # projection overrides: Iceland uses its national LCC parallels (ISN93, EPSG:3057)
 PROJ = {"iceland": dict(lat_1=64.25, lat_2=65.75, lat_0=65.0, lon_0=-19.0)}
 # sheets outside the island series: their own page shape, projection and period details
 EXTRA = {
+    # a harbour-scale coastal sheet: Mercator like a real chart, true scale at the sheet's centre latitude
+    "powell-river": dict(
+        page="20x24in", header=("COAST OF BRITISH COLUMBIA", "Strait of Georgia"),
+        crs="+proj=merc +lat_ts=49.76 +lon_0=-124.475 +datum=WGS84 +units=m +no_defs",
+        projection="Mercator projection, true scale at 49°46′N, WGS 84",
+        water=dict(lakes=[("jrc", 60)]),
+        note="Lakes from JRC Global Surface Water (water in 60% or more of observations, 1984–2021).",
+    ),
     "palestine": dict(
         page="20x30in", roads=False, period_roads=True, railways=True, margin_bottom=2.45, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
         # the Palestine Grid (1923): Cassini-Soldner on Clarke 1880, as used by the Survey of Palestine
@@ -230,7 +239,14 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     inland = "water" in ex
     if inland:            # land below sea level: water comes from a mask, not the sign of the height
         from .historic import water_mask
-        sea, lakes, lake_z = water_mask(elev, ext, geo.fwd, ex["water"])
+        spec = dict(ex["water"])
+        if any(k[0] == "jrc" for k in spec.get("lakes", [])):     # lakes from JRC Global Surface Water
+            from .sources import jrc_occurrence
+            occ = jrc_occurrence(bbox, geo.crs, ext, elev.shape, log=lambda *a: None)
+            from scipy.ndimage import binary_opening as _bo
+            spec["lakes"] = [("mask", _bo(occ >= k[1], iterations=1)) if k[0] == "jrc" else k
+                             for k in spec["lakes"]]
+        sea, lakes, lake_z = water_mask(elev, ext, geo.fwd, spec)
         land = ~(sea | lakes)
         elev = np.where(lakes, lake_z, elev).astype(np.float32)   # flat lake surfaces
     else:
@@ -239,13 +255,15 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
 
     # ---- relief image: tints x hillshade
     rgb = np.where(land[..., None], _ramp(np.maximum(elev, 0), rel["land_stops"]),
-                   _ramp(np.where(lakes, -30.0, elev), rel["sea_stops"]))
+                   _ramp(np.where(lakes, rel.get("lake_depth", -30.0), elev), rel["sea_stops"]))
     flat = math.sin(math.radians(45))
     hs_l = hillshade_grid(elev, px, z_factor=rel["z_land"]) / flat
     hs_s = hillshade_grid(gaussian_filter(elev, 1.5 * sig), px, z_factor=rel["z_sea"]) / flat
     k = np.where(land, rel["hillshade_land"], rel["hillshade_sea"])
+    if inland:
+        k = np.where(lakes, 0.0, k)
     m = np.where(land, hs_l, hs_s)
-    shade = 1 + k * (np.clip(m, 0, 1.25) - 1)
+    shade = np.maximum(1 + k * (np.clip(m, 0, 1.25) - 1), rel.get("shade_floor", 0.0))
     rgb = np.clip(rgb * shade[..., None], 0, 1).astype(np.float32)
     del hs_l, hs_s, k, m, shade
 
@@ -279,7 +297,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         sm_c = sm_land
     else:
         sm_c = sm
-    if len(lv):
+    if len(lv) and rel.get("land_contours", True):
         minor = [v for v in lv if v % idx]
         major = [v for v in lv if not v % idx]
         ax.contour(X, Y, sm_c, levels=minor, colors=rel["contour_color"], linewidths=0.25, alpha=0.75, zorder=3)
@@ -306,6 +324,14 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     else:
         ax.contour(X, Y, gaussian_filter(elev, 0.6 * sig), levels=[0.5], colors=pal["coast"],
                    linewidths=cw, zorder=4)
+    if rel.get("water_lines"):          # engraved-chart style: ruled lines following every shore
+        dist = distance_transform_edt(sea) * (xmax - xmin) / w
+        lvls = [d * (xmax - xmin) / (width - L - Rm) for d in rel["water_lines"]]
+        n_l = len(lvls)
+        for i, lv_ in enumerate(lvls):
+            ax.contour(X, Y, gaussian_filter(dist, 0.8 * sig), levels=[lv_], colors=pal["coast"],
+                       linewidths=0.45 - 0.25 * i / n_l, alpha=0.75 - 0.5 * i / n_l, zorder=3.5)
+        del dist
     if ex.get("rivers"):
         from .historic import rivers as ne_rivers
         for g in ne_rivers(ex["rivers"], bbox).geometry:
@@ -469,7 +495,8 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         f"Lambert conformal conic projection, standard parallels {_dm(p['lat_1'], 'N', 'S', 1)} and "
         f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84")
     note = (f"{proj}; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the bars everywhere on the sheet. "
-            f"Heights and depths in metres. Contours every {step} m (index {idx} m). "
+            "Heights and depths in metres. " + (f"Contours every {step} m (index {idx} m). "
+                                                   if rel.get("land_contours", True) else "") +
             "Soundings sampled from gridded bathymetry: not for navigation.")
     import textwrap
     note = "\n".join(textwrap.wrap(note, 285) + textwrap.wrap(ex.get("note", ""), 285))
@@ -482,6 +509,8 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if has_roads:
         from .roads import ATTRIBUTION as ROAD_ATTR
         credit += "  " + ROAD_ATTR + "."
+    if inland and any(k[0] == "jrc" for k in ex["water"].get("lakes", [])):
+        credit += "  Lakes: JRC Global Surface Water (EC JRC / Google)."
     if frontier is not None:
         from .historic import ATTRIBUTION as HIST_ATTR
         credit += "  " + HIST_ATTR + "."
@@ -520,7 +549,7 @@ def _globe(ax, cx, cy, R, geo, pal, rel, ink, paper):
 
     land, _ = _to_ortho(load_layer("land"), clon, clat)
     geom = land.geometry.apply(lambda g: affine_transform(g, fit))
-    gpd.GeoSeries(geom.values).plot(ax=ax, color=rel["land_stops"][3][1], edgecolor=pal["coast"], linewidth=0.25,
+    gpd.GeoSeries(geom.values).plot(ax=ax, color=rel["land_stops"][min(3, len(rel["land_stops"]) - 1)][1], edgecolor=pal["coast"], linewidth=0.25,
                                zorder=z + 0.1)
 
     # graticule every 30 degrees, front hemisphere only
@@ -599,6 +628,8 @@ def _border(ax, geo, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_la
 def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
     ticks = rel["legend_ticks"]
     x0, y0, bw, bh = L / W, 1.2 / H, 4.2 / W, 0.14 / H
+    if rel.get("hide_legend_tints"):
+        return _legend_engraved(fig, W, H, L, rel, ink, font, labels)
     lax = fig.add_axes([x0, y0, bw, bh])
     n = len(ticks) - 1
     u = np.linspace(0, n, 600)
@@ -637,6 +668,25 @@ def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
     fig.text(lx + 0.45 / W, yy, "Peak, height in metres" if labels else "Highest point of the elevation grid (m)",
              fontsize=6.5, family=font,
              color=ink, va="center")
+
+
+def _legend_engraved(fig, W, H, L, rel, ink, font, labels):
+    """Legend for one-ink sheets: no colour scale, just the line and point symbols."""
+    lx = L / W
+    items = [(rel["depth_color"], 0.35, "Depth contour, " + ", ".join(str(d) for d in rel["depth_contours"]) + " m"),
+             (ink, 0.45, "Water lines, ruled parallel to the shore (decorative)")]
+    for i, (c, lw, txt) in enumerate(items):
+        yy = (1.5 - i * 0.2) / H
+        fig.add_artist(plt.Line2D([lx, lx + 0.35 / W], [yy, yy], color=c, lw=lw * 1.6, transform=fig.transFigure))
+        fig.text(lx + 0.45 / W, yy, txt, fontsize=6.5, family=font, color=ink, va="center")
+    for i, (sym, txt) in enumerate([("37", "Sounding (sampled depth, m)"),
+                                    ("▲", "Peak, height in metres" if labels else "Highest point (m)")]):
+        yy = (1.5 - (i + 2) * 0.2) / H
+        fig.text(lx + 0.17 / W, yy, sym, fontsize=6, family=font, color=rel["sounding_color"], style="italic",
+                 ha="center", va="center")
+        fig.text(lx + 0.45 / W, yy, txt, fontsize=6.5, family=font, color=ink, va="center")
+    fig.text(lx + 4.7 / W, 1.5 / H, "Hills shaded by oblique light from the north-west; heights and depths in metres.",
+             fontsize=6.5, family=font, color=ink, style="italic")
 
 
 def _road_legend(fig, W, H, L, roads, st, ink, paper, font):

@@ -120,6 +120,15 @@ def water_mask(elev, ext, fwd, spec):
             from shapely import affinity
             dlat, dlon = len_km / 2 / 111.0, wid_km / 2 / (111.0 * np.cos(np.radians(lat)))
             m = rasterize(affinity.scale(Point(lon, lat).buffer(1, 64), dlon, dlat), ext, elev.shape, fwd)
+        elif kind == "mask":                  # a ready-made lake mask (e.g. JRC surface water), each lake flat
+            m = args[0] & ~sea
+            lab, n = label(m)
+            if n:
+                import scipy.ndimage as ndi
+                med = np.asarray(ndi.median(elev, lab, index=np.arange(1, n + 1)), np.float32)
+                level = np.where(m, np.r_[np.float32(np.nan), med][lab], level)
+            lakes |= m
+            continue
         elif kind == "level":
             z, seed = args
             lab, _ = label(binary_opening(elev <= z, iterations=1))
