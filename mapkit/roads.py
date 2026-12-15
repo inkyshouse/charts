@@ -146,7 +146,7 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
     return gpd.GeoDataFrame(rows, geometry="geometry", crs=crs)
 
 
-def _sail(line, wat, ext, cell, dland=None, room=450.0, harbour=900.0):
+def _sail(line, wat, ext, cell, dland=None, room=450.0, harbour=500.0):
     """Straighten a routed water path into a few legs, then round the turns.
 
     A leg may not cross land (except where the routed path itself crossed a channel the elevation

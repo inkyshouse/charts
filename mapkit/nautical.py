@@ -53,7 +53,9 @@ EXTRA = {
             dict(cls="road", via=[(-124.6185, 49.7965), "Van Anda", "Gillies Bay"]),
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.6195, 49.7960)]),     # Powell River - Texada
             dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.9240, 49.7415)]),     # Powell River - Comox
-            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.0015, 49.786), (-124.0084, 49.7545)]),
+            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.173, 49.7715), (-124.15, 49.7705),
+                                  (-124.12, 49.7765), (-124.09, 49.785), (-124.06, 49.79), (-124.03, 49.792),
+                                  (-124.0015, 49.786), (-124.0084, 49.7545)]),
             # Saltery Bay - Earls Cove: along Nelson Island's north shore, round its NE corner into the cove
             dict(cls="taxi", via=[(-124.7612, 49.9805), (-124.8090, 49.9430)]),      # Lund - Savary Island
         ],
