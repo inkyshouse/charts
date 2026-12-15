@@ -24,8 +24,32 @@ DELTAS = {
                           [3, 4, 5, 9, 10, 11], 15),
     "yukon-delta": ("Yukon Delta", "Alaska, United States", (-165.45, 62.2, -162.85, 63.4), [6, 7, 8, 9], 30),
     "lena-delta": ("Lena Delta", "Sakha Republic, Russia", (122.3, 71.95, 130.2, 73.95), [7, 8], 20),
+    # an inland delta: shortwave infrared at the flood peak (Jul-Sep, the dry season)
+    "okavango-delta": ("Okavango Delta", "Botswana", (21.7, -20.25, 23.95, -18.2), [7, 8, 9], 5),
 }
-SERIES = list(DELTAS)
+# the series as planned: the Duwamish (reconstructed, before the Ballard Locks) is still to come
+SERIES = ["okavango-delta", "yukon-delta", "duwamish"]
+STYLE = {"okavango-delta": "swir"}
+
+# distributary branches: name -> waypoints (lon, lat); each leg is routed along the wettest ground
+# in the imagery, so the line follows the real channel between these approximate points
+BRANCHES = {
+    "okavango-delta": [
+        ("Okavango River", [(21.80, -18.27), (21.84, -18.37), (22.05, -18.55), (22.25, -18.72), (22.42, -18.84),
+                            (22.56, -18.95)], 1.0),
+        ("Nqoga", [(22.56, -18.95), (22.80, -19.00), (23.00, -19.08), (23.18, -19.15)], 0.8),
+        ("Maunachira", [(23.18, -19.15), (23.40, -19.17), (23.60, -19.15)], 0.7),
+        ("Khwai", [(23.60, -19.15), (23.78, -19.15), (23.92, -19.17)], 0.6),
+        ("Jao", [(22.56, -18.95), (22.68, -19.10), (22.85, -19.30)], 0.7),
+        ("Boro", [(22.85, -19.30), (23.05, -19.50), (23.25, -19.70), (23.42, -19.88)], 0.7),
+        ("Thaoge", [(22.42, -18.84), (22.33, -19.10), (22.28, -19.35), (22.30, -19.65)], 0.5),
+        ("Santantadibe", [(23.20, -19.30), (23.40, -19.55), (23.57, -19.78)], 0.5),
+        ("Gomoti", [(23.42, -19.42), (23.55, -19.60), (23.62, -19.80)], 0.45),
+        ("Selinda Spillway", [(23.20, -19.05), (23.40, -18.80), (23.55, -18.58), (23.75, -18.40)], 0.45),
+        ("Thamalakane", [(23.75, -19.65), (23.60, -19.80), (23.42, -19.98), (23.38, -20.10)], 0.7),
+        ("Boteti", [(23.38, -20.10), (23.55, -20.17), (23.80, -20.22)], 0.6),
+    ],
+}
 IMG_INK, IMG_HALO = "#f4f1ea", "#121417"          # labels on the imagery: light text, dark halo
 IMG_WATER, IMG_GRID = "#a9d8e6", "#d9eef3"
 
@@ -39,6 +63,7 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     font = pal.get("effects", {}).get("font", "Liberation Serif")
     ink, paper = pal["text"], pal["background"]
     title, subtitle, box, months, max_cloud = DELTAS[name]
+    style = STYLE.get(name, "cir")
     L, Rm, T, B = MARGINS
     B = 2.25
     H_page = None
@@ -63,19 +88,28 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     items = LS.search(geo.ll, months, max_cloud=max_cloud)
     use = LS.pick(items, geo.ll)
     log(f"  {name}: {len(items)} scenes found, {len(use)} chosen, mosaic {w_px} x {h_px} px")
-    refl, nobs = LS.mosaic(use, geo.crs, ext, (h_px, w_px), log=log)
+    bands = ("swir16", "nir08", "red") if style == "swir" else LS.BANDS
+    refl, nobs = LS.mosaic(use, geo.crs, ext, (h_px, w_px), bands=bands, log=log)
     gaps = float(np.mean(nobs == 0))
     if gaps > 0.001:
         log(f"  {name}: {100 * gaps:.2f}% of the frame has no clear observation")
-    rgb = LS.cir_rgb(refl)
-    nir, grn = refl[..., 0], refl[..., 2]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        ndwi = (grn - nir) / (grn + nir)
-    water = np.nan_to_num(ndwi, nan=1.0) > 0.0
-    water = binary_opening(water, iterations=2)
-    land = ~water
-    rgb = LS.calm_water(rgb, water, max(4.0, w_px / 60))
-    del refl, ndwi
+    wetness = None
+    if style == "swir":                     # inland: no sea; wetness (NDMI) steers the branch lines
+        rgb = LS.swir_rgb(refl)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            wetness = np.nan_to_num((refl[..., 1] - refl[..., 0]) / (refl[..., 1] + refl[..., 0]), nan=-1)
+        land = np.ones(rgb.shape[:2], bool)
+        del refl
+    else:
+        rgb = LS.cir_rgb(refl)
+        nir, grn = refl[..., 0], refl[..., 2]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ndwi = (grn - nir) / (grn + nir)
+        water = np.nan_to_num(ndwi, nan=1.0) > 0.0
+        water = binary_opening(water, iterations=2)
+        land = ~water
+        rgb = LS.calm_water(rgb, water, max(4.0, w_px / 60))
+        del refl, ndwi
 
     fig = plt.figure(figsize=(width, H), facecolor=paper, dpi=dpi)
     ax = fig.add_axes([L / width, B / H, mw / width, mh / H])
@@ -98,10 +132,20 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
         x, y = geo.fwd(np.linspace(lon0 - 1, lon1 + 1, 400), np.full(400, la))
         ax.plot(x, y, color=IMG_GRID, lw=0.3, alpha=0.4, zorder=5)
 
+    # ---- distributary branches, traced along the wettest ground
+    branch_boxes = []
+    if wetness is not None and name in BRANCHES:
+        branch_boxes = _branches(ax, BRANCHES[name], wetness, geo, ext, per_in, font)
+
     # ---- locator globe
     gr = 0.85
     rcx, rcy = xmax - (gr + 0.28) * per_in, ymin + (gr + 0.28) * per_in
     _globe(ax, rcx, rcy, gr * per_in, geo, pal, rel, ink, paper)
+
+    # ---- yearly flood cycle inset (lower left of the map)
+    inset_boxes = []
+    if name == "okavango-delta":
+        inset_boxes = [_flood_cycle(fig, ax, font, ink, paper)]
 
     # ---- names
     missing = []
@@ -112,7 +156,8 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
         rr = (gr * 1.08 + 0.06) * per_in
         (a0, b0), (a1, b1) = ax.transData.transform([(rcx - rr, rcy - rr), (rcx + rr, rcy + rr)])
         land_s = gaussian_filter(land.astype(np.float32), 2) > 0.5
-        draw_places(fig, ax, places, land_s, ext, geo.fwd, [Bbox([[a0, b0], [a1, b1]])], font, IMG_INK,
+        obst = [Bbox([[a0, b0], [a1, b1]])] + branch_boxes + inset_boxes
+        draw_places(fig, ax, places, land_s, ext, geo.fwd, obst, font, IMG_INK,
                     IMG_HALO, IMG_WATER, IMG_WATER)
         if missing:
             log(f"  {name}: not found in GeoNames: {', '.join(missing)}")
@@ -122,10 +167,13 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     # ---- title block
     fig.text(L / width, 1 - 0.55 / H, title.upper(), fontsize=24, family=font, color=ink, va="center",
              fontweight="bold")
-    fig.text(L / width, 1 - 0.95 / H, f"{subtitle}  ·  Landsat Colour Infrared", fontsize=11, family=font,
+    fig.text(L / width, 1 - 0.95 / H, f"{subtitle}  ·  " + ("Landsat Shortwave Infrared" if style == "swir"
+                                                            else "Landsat Colour Infrared"), fontsize=11, family=font,
              style="italic", color=ink, va="center", alpha=0.85)
     fig.text(1 - Rm / width, 1 - 0.55 / H, "DELTA SERIES", fontsize=9, family=font, color=ink, ha="right",
              va="center")
+    if sheet is None and name in SERIES:
+        sheet = (SERIES.index(name) + 1, len(SERIES))
     if sheet:
         fig.text(1 - Rm / width, 1 - 0.85 / H, f"Sheet {sheet[0]} of {sheet[1]}", fontsize=9, family=font,
                  color=ink, ha="right", va="center", style="italic")
@@ -134,12 +182,16 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     y0 = 1.35
     fig.text(L / width, (y0 + 0.36) / H, "READING THE COLOURS", fontsize=7.5, family=font, color=ink,
              fontweight="bold")
-    fig.text(L / width, (y0 + 0.2) / H, "Near-infrared, red and green light shown as red, green and blue "
-             "(Landsat bands 5, 4, 3): healthy plants reflect near-infrared strongly and appear red.",
+    fig.text(L / width, (y0 + 0.2) / H, ("Shortwave infrared, near-infrared and red light shown as red, green and "
+             "blue (Landsat bands 6, 5, 4): wet vegetation is green, water black, dry sand pink."
+             if style == "swir" else
+             "Near-infrared, red and green light shown as red, green and blue "
+             "(Landsat bands 5, 4, 3): healthy plants reflect near-infrared strongly and appear red."),
              fontsize=6.5, family=font, color=ink, style="italic", alpha=0.85)
     sw, gap, x = 0.28, 0.1, L
-    for i, (label, r) in enumerate(LS.KEY):
-        col = LS.cir_rgb(np.array([[r]], np.float32))[0, 0]
+    key, conv = (LS.KEY_SWIR, LS.swir_rgb) if style == "swir" else (LS.KEY, LS.cir_rgb)
+    for i, (label, r) in enumerate(key):
+        col = conv(np.array([[r]], np.float32))[0, 0]
         cx_ = L + (i % 4) * 1.9
         cy_ = y0 - 0.1 - (i // 4) * 0.36
         fig.add_artist(Rectangle((cx_ / width, cy_ / H), sw / width, 0.2 / H, transform=fig.transFigure,
@@ -171,3 +223,100 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     outs = _export(fig, Path(out_path), page, dpi, formats or ["pdf", "png"], paper)
     plt.close(fig)
     return ", ".join(str(o) for o in outs)
+
+
+def _branches(ax, branches, wetness, geo, ext, per_in, font):
+    """Route each named branch through its waypoints along the wettest ground; draw and label it."""
+    from matplotlib import patheffects as pe
+    from skimage.graph import route_through_array
+    from .streams import _chaikin
+    h, w = wetness.shape
+    f = max(1, int(np.ceil(max(h, w) / 1400)))
+    wet = gaussian_filter(wetness[::f, ::f], 1.0)
+    hh, ww = wet.shape
+    xmin, xmax, ymin, ymax = ext
+    cell = (xmax - xmin) / ww
+    cost = 1.0 / (0.03 + np.clip(wet + 0.12, 0, 1)) ** 2
+
+    def rc(p):
+        x, y = geo.fwd(*p)
+        return (int(np.clip((ymax - y) / (ymax - ymin) * hh, 0, hh - 1)),
+                int(np.clip((x - xmin) / (xmax - xmin) * ww, 0, ww - 1)))
+
+    boxes = []
+    fig = ax.figure
+    for nm, pts, wgt in branches:
+        path = []
+        for a, b in zip(pts, pts[1:]):
+            seg, _ = route_through_array(cost, rc(a), rc(b), fully_connected=True, geometric=True)
+            path += seg if not path else seg[1:]
+        r, c = np.asarray(path).T
+        xy = _chaikin(np.column_stack([xmin + (c + 0.5) * cell, ymax - (r + 0.5) * cell])[::3], 3)
+        ax.plot(xy[:, 0], xy[:, 1], color="#10222b", lw=1.6 * wgt + 0.9, alpha=0.55, zorder=4.6,
+                solid_capstyle="round", solid_joinstyle="round")
+        ax.plot(xy[:, 0], xy[:, 1], color="#cfefff", lw=1.6 * wgt, zorder=4.7, solid_capstyle="round",
+                solid_joinstyle="round")
+        # label along the middle of the branch
+        i = len(xy) // 2
+        j0, j1 = max(i - 6, 0), min(i + 6, len(xy) - 1)
+        (px0, py0), (px1, py1) = ax.transData.transform([xy[j0], xy[j1]])
+        ang = np.degrees(np.arctan2(py1 - py0, px1 - px0))
+        if ang > 90:
+            ang -= 180
+        elif ang < -90:
+            ang += 180
+        t = ax.text(xy[i, 0], xy[i, 1], nm, fontsize=7.2 if wgt >= 0.8 else 6.4, style="italic", family=font,
+                    color="#e6f7ff", rotation=ang, rotation_mode="anchor", ha="center", va="bottom",
+                    zorder=8, path_effects=[pe.withStroke(linewidth=2.2, foreground="#10222b", alpha=0.85)])
+        boxes.append(t.get_window_extent(fig.canvas.get_renderer()))
+    return boxes
+
+
+# approximate long-term monthly pattern (fraction of the yearly maximum), water year from October
+FLOOD_MONTHS = ["O", "N", "D", "J", "F", "M", "A", "M", "J", "J", "A", "S"]
+FLOOD_CYCLE = [
+    ("Rain on the Angolan highlands", "#c98b3a", [0.25, 0.70, 0.95, 1.00, 0.92, 0.95, 0.45, 0.05, 0.0, 0.0, 0.0, 0.05]),
+    ("River inflow at Mohembo", "#3f8fb5", [0.25, 0.25, 0.30, 0.40, 0.55, 0.80, 1.00, 0.88, 0.62, 0.43, 0.32, 0.27]),
+    ("Flood in the lower delta, Maun", "#2f6b3a", [0.30, 0.15, 0.10, 0.10, 0.12, 0.18, 0.35, 0.60, 0.85, 1.00, 0.90, 0.60]),
+]
+
+
+def _flood_cycle(fig, ax, font, ink, paper):
+    """Small chart in the map's lower-left corner: how rain in Angola becomes a dry-season flood."""
+    from matplotlib.patches import FancyBboxPatch
+    (ax0, ay0), (ax1, ay1) = ax.get_position().get_points()
+    W, H = fig.get_size_inches()
+    bw, bh = 3.15 / W, 1.95 / H
+    x0, y0 = ax0 + 0.18 / W, ay0 + 0.18 / H
+    fig.add_artist(FancyBboxPatch((x0, y0), bw, bh, boxstyle="square,pad=0", transform=fig.transFigure,
+                                  fc=paper, ec=ink, lw=0.6, alpha=0.94, zorder=20))
+    fig.text(x0 + 0.12 / W, y0 + bh - 0.2 / H, "THE YEARLY FLOOD", fontsize=7.5, family=font, color=ink,
+             fontweight="bold", zorder=21)
+    c = fig.add_axes([x0 + 0.32 / W, y0 + 0.55 / H, bw - 0.48 / W, bh - 0.95 / H], zorder=21)
+    c.set_facecolor("none")
+    xs = np.arange(12)
+    for lab, col, v in FLOOD_CYCLE:
+        c.plot(xs, v, color=col, lw=1.3)
+    c.set_xticks(xs)
+    c.set_xticklabels(FLOOD_MONTHS, fontsize=5.5, family=font, color=ink)
+    c.set_yticks([])
+    c.set_ylim(-0.03, 1.1)
+    c.set_xlim(-0.3, 11.3)
+    c.tick_params(length=1.5, color=ink, pad=1)
+    for k, sp in c.spines.items():
+        sp.set_visible(k == "bottom")
+        sp.set_color(ink)
+        sp.set_linewidth(0.5)
+    for i, (lab, col, _) in enumerate(FLOOD_CYCLE):
+        yy = y0 + (0.36 - i * 0.12) / H
+        fig.add_artist(plt.Line2D([x0 + 0.14 / W, x0 + 0.42 / W], [yy, yy], color=col, lw=1.3,
+                                  transform=fig.transFigure, zorder=21))
+        fig.text(x0 + 0.5 / W, yy, lab, fontsize=5.8, family=font, color=ink, va="center", zorder=21)
+    fig.text(x0 + bw - 0.1 / W, y0 + bh - 0.2 / H, "schematic, Oct–Sep", fontsize=5.5, family=font, color=ink,
+             style="italic", ha="right", zorder=21, alpha=0.8)
+    r = fig.canvas.get_renderer()
+    from matplotlib.transforms import Bbox
+    (px0, py0) = fig.transFigure.transform((x0, y0))
+    (px1, py1) = fig.transFigure.transform((x0 + bw, y0 + bh))
+    del r
+    return Bbox([[px0 - 4, py0 - 4], [px1 + 4, py1 + 4]])

@@ -163,3 +163,17 @@ def calm_water(rgb, water, sigma_px):
     wgt = np.clip((d - 0.5 * sigma_px) / (1.5 * sigma_px), 0, 1)[..., None] * 0.85
     sm = np.stack([gaussian_filter(rgb[..., k], sigma_px) for k in range(rgb.shape[-1])], -1)
     return (rgb * (1 - wgt) + sm * wgt).astype(np.float32)
+
+
+def swir_rgb(refl, hi=(0.40, 0.40, 0.20), gamma=0.85):
+    """Reflectance (SWIR 1.6 um, NIR, red) -> display RGB: Landsat bands 6-5-4. Wet vegetation green,
+    open water black-blue, dry sand pink."""
+    x = np.clip(refl / np.asarray(hi, np.float32), 0, 1)
+    return np.nan_to_num(x ** gamma).astype(np.float32)
+
+
+# typical reflectances (SWIR1, NIR, red) for the 6-5-4 key
+KEY_SWIR = [("Papyrus and reed swamp", (0.11, 0.36, 0.04)), ("Flooded grassland", (0.19, 0.28, 0.07)),
+            ("Open water, channels", (0.02, 0.03, 0.03)), ("Mopane woodland", (0.27, 0.27, 0.09)),
+            ("Dry Kalahari sand", (0.42, 0.36, 0.17)), ("Burnt ground", (0.13, 0.11, 0.06)),
+            ("Salt pan, bare soil", (0.48, 0.44, 0.30))]
