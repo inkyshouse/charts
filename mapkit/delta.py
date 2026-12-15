@@ -30,6 +30,8 @@ DELTAS = {
 # the series as planned: the Duwamish (reconstructed, before the Ballard Locks) is still to come
 SERIES = ["okavango-delta", "yukon-delta", "duwamish"]
 STYLE = {"okavango-delta": "swir"}
+ROADS = {"okavango-delta": True}
+ROAD_STYLE = {"road_color": "#5a1e22", "ferry_color": "#2f5f78"}
 
 # distributary branches: name -> waypoints (lon, lat); each leg is routed along the wettest ground
 # in the imagery, so the line follows the real channel between these approximate points
@@ -39,13 +41,13 @@ BRANCHES = {
                             (22.56, -18.95)], 1.0),
         ("Nqoga", [(22.56, -18.95), (22.80, -19.00), (23.00, -19.08), (23.18, -19.15)], 0.8),
         ("Maunachira", [(23.18, -19.15), (23.40, -19.17), (23.60, -19.15)], 0.7),
-        ("Khwai", [(23.60, -19.15), (23.78, -19.15), (23.92, -19.17)], 0.6),
+        ("Khwai", [(23.60, -19.15), (23.80, -19.15)], 0.6),
         ("Jao", [(22.56, -18.95), (22.68, -19.10), (22.85, -19.30)], 0.7),
         ("Boro", [(22.85, -19.30), (23.05, -19.50), (23.25, -19.70), (23.42, -19.88)], 0.7),
         ("Thaoge", [(22.42, -18.84), (22.33, -19.10), (22.28, -19.35), (22.30, -19.65)], 0.5),
         ("Santantadibe", [(23.20, -19.30), (23.40, -19.55), (23.57, -19.78)], 0.5),
         ("Gomoti", [(23.42, -19.42), (23.55, -19.60), (23.62, -19.80)], 0.45),
-        ("Selinda Spillway", [(23.20, -19.05), (23.40, -18.80), (23.55, -18.58), (23.75, -18.40)], 0.45),
+        ("Selinda Spillway", [(22.75, -18.95), (23.00, -18.78), (23.20, -18.64), (23.34, -18.55)], 0.45),
         ("Thamalakane", [(23.75, -19.65), (23.60, -19.80), (23.42, -19.98), (23.38, -20.10)], 0.7),
         ("Boteti", [(23.38, -20.10), (23.55, -20.17), (23.80, -20.22)], 0.6),
     ],
@@ -89,7 +91,13 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     use = LS.pick(items, geo.ll)
     log(f"  {name}: {len(items)} scenes found, {len(use)} chosen, mosaic {w_px} x {h_px} px")
     bands = ("swir16", "nir08", "red") if style == "swir" else LS.BANDS
-    refl, nobs = LS.mosaic(use, geo.crs, ext, (h_px, w_px), bands=bands, log=log)
+    mc = LS.CACHE / f"mosaic_{name}_{w_px}x{h_px}_{'-'.join(bands)}.npz"
+    if mc.exists():                          # re-styling a sheet should not re-download its scenes
+        z = np.load(mc)
+        refl, nobs = z["refl"].astype(np.float32), z["nobs"]
+    else:
+        refl, nobs = LS.mosaic(use, geo.crs, ext, (h_px, w_px), bands=bands, log=log)
+        np.savez_compressed(mc, refl=refl.astype(np.float16), nobs=nobs)
     gaps = float(np.mean(nobs == 0))
     if gaps > 0.001:
         log(f"  {name}: {100 * gaps:.2f}% of the frame has no clear observation")
@@ -136,6 +144,14 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     branch_boxes = []
     if wetness is not None and name in BRANCHES:
         branch_boxes = _branches(ax, BRANCHES[name], wetness, geo, ext, per_in, font)
+
+    # ---- main roads (Natural Earth), dark lines with a pale casing so they read over the imagery
+    roads = None
+    if ROADS.get(name):
+        from .roads import draw_roads, load_roads
+        roads = load_roads(geo.ll, geo.crs)
+        roads = roads[roads.cls != "ferry"] if roads is not None and len(roads) else None
+        draw_roads(ax, roads, ROAD_STYLE, "#f6efe9")
 
     # ---- locator globe
     gr = 0.85
@@ -198,6 +214,16 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
                                  fc=col, ec=ink, lw=0.4))
         fig.text((cx_ + sw + gap) / width, (cy_ + 0.1) / H, label, fontsize=7, family=font, color=ink,
                  va="center")
+    if roads is not None and len(roads):          # road symbols in the free slots after the colour key
+        for j, (cls, txt, lw) in enumerate([("major", "Main road", 0.95), ("road", "Other road", 0.5)]):
+            if not (roads.cls == cls).any():
+                continue
+            cx_ = L + (len(key) % 4) * 1.9                # the free slot in the key's last row
+            cy_ = y0 - 0.1 - 0.36 * (len(key) // 4) + 0.1 + (0.07 - 0.14 * j)
+            for c_, w_ in (("#f6efe9", lw + 1.0), (ROAD_STYLE["road_color"], lw)):
+                fig.add_artist(plt.Line2D([cx_ / width, (cx_ + sw) / width], [cy_ / H, cy_ / H], color=c_,
+                                          lw=w_ * 1.6, transform=fig.transFigure))
+            fig.text((cx_ + sw + gap) / width, cy_ / H, txt, fontsize=7, family=font, color=ink, va="center")
     _scale(fig, width, H, Rm, per_in, ink, paper, font)
 
     dates = sorted(it["date"] for it in use)
@@ -208,13 +234,15 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     from .nautical import _dm
     note = (f"Lambert conformal conic projection, standard parallels {_dm(p['lat_1'], 'N', 'S', 1)} and "
             f"{_dm(p['lat_2'], 'N', 'S', 1)}, WGS 84; scale within {100 * max(kmax - 1, 1 - kmin):.2f}% of the "
-            f"bars. Mosaic of {len(use)} Landsat 8-9 scenes ({mon}, {yrs[0]}-{yrs[-1]}): each pixel is the "
+            f"bars. Mosaic of {len(use)} Landsat 8-9 scenes ({mon}, "
+            f"{yrs[0] if yrs[0] == yrs[-1] else yrs[0] + '–' + yrs[-1]}): each pixel is the "
             "median of its cloud-free observations, so no single date is shown.")
     import textwrap
     fig.text(L / width, 0.32 / H, "\n".join(textwrap.wrap(note, 250)), fontsize=6.5, family=font, color=ink,
              alpha=0.8, va="bottom", linespacing=1.5)
     from .places import ATTRIBUTION as PLACE_ATTR
-    fig.text(L / width, 0.17 / H, LS.ATTRIBUTION + ".  " + (PLACE_ATTR + "." if labels else ""), fontsize=6.5,
+    fig.text(L / width, 0.17 / H, LS.ATTRIBUTION + ".  " + (PLACE_ATTR + ".  " if labels else "")
+             + ("Roads: Natural Earth." if roads is not None and len(roads) else ""), fontsize=6.5,
              family=font, color=ink, alpha=0.8)
     if not page:
         fig.savefig(out_path, dpi=dpi, facecolor=paper)
