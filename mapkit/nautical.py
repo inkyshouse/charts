@@ -43,6 +43,17 @@ EXTRA = {
         crs="+proj=merc +lat_ts=49.76 +lon_0=-124.475 +datum=WGS84 +units=m +no_defs",
         projection="Mercator projection, true scale at 49°46′N, WGS 84",
         water=dict(lakes=[("jrc", 60)]), streams=3.0,
+        # Highway 101, Texada's main road and the ferries; Natural Earth kept only for Vancouver Island
+        keep_ne_roads=(-125.2, 49.3, -124.72, 49.74), route_cc="CA",
+        routes=[
+            dict(cls="major", ref="101", via=["Lund", "Sliammon", "Wildwood", "Cranberry", "Westview",
+                                              "Myrtle Point", "Lang Bay", "Stillwater", (-124.1765, 49.7825)]),
+            dict(cls="road", via=[(-124.6185, 49.7965), "Van Anda", "Gillies Bay"]),
+            dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.6195, 49.7960)]),     # Powell River - Texada
+            dict(cls="ferry", via=[(-124.5262, 49.8352), (-124.9240, 49.7415)]),     # Powell River - Comox
+            dict(cls="ferry", via=[(-124.1765, 49.7825), (-124.0108, 49.7529)]),     # Saltery Bay - Earls Cove
+            dict(cls="taxi", via=[(-124.7612, 49.9805), (-124.8090, 49.9430)]),      # Lund - Savary Island
+        ],
         note=("Lakes from JRC Global Surface Water (water in 60% or more of observations, 1984–2021); "
               "rivers and streams traced from the elevation data (catchments over 3 km²)."),
     ),
@@ -384,6 +395,18 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     from .roads import draw_roads, load_roads
     road_style = {"road_color": rel.get("road_color", "#8c4b3a"), "ferry_color": rel.get("ferry_color", "#4f7f94")}
     roads = load_roads(bbox, geo.crs) if roads_on else None
+    if roads_on and ex.get("routes"):           # hand-listed roads and ferries, fitted to the terrain
+        import pandas as pd
+        from shapely.geometry import box as sbox
+        from .roads import traced_routes
+        keep = ex.get("keep_ne_roads")         # lon/lat box where Natural Earth roads are kept
+        if keep and roads is not None and len(roads):
+            kb = sbox(*geo.fwd(keep[0], keep[1]), *geo.fwd(keep[2], keep[3]))
+            roads = roads[(roads.cls != "ferry") & roads.geometry.centroid.within(kb)]
+        else:
+            roads = None
+        tr = traced_routes(ex["routes"], elev, ext, sea | lakes, geo.fwd, geo.crs, ex.get("route_cc"), bbox)
+        roads = tr if roads is None or not len(roads) else pd.concat([roads, tr], ignore_index=True)
     draw_roads(ax, roads, road_style, paper)
     has_roads = roads is not None and len(roads) > 0
     period_roads = None
@@ -489,11 +512,10 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
                  color=ink, ha="right", va="center", style="italic")
 
     # ---- legend strip
-    _legend(fig, width, H, L, rel, ink, paper, font, labels)
+    _legend(fig, width, H, L, rel, ink, paper, font, labels,
+            rel.get("river_color", rel.get("label_water", "#3d6a80")) if n_streams else None)
     if has_roads:
-        _road_legend(fig, width, H, L, roads, road_style, ink, paper, font,
-                     [("River or stream", rel.get("river_color", rel.get("label_water", "#3d6a80")), 0.6)]
-                     if n_streams else [])
+        _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
     if frontier is not None:
         _frontier_legend(fig, width, H, L, ex, rel, ink, font, road_style if period_roads is not None else None,
                          paper)
@@ -636,7 +658,7 @@ def _border(ax, geo, per_in, ink, paper, font, maj_lon, min_lon, maj_lat, min_la
                         rotation=rot, rotation_mode="anchor", ha="center", va="bottom", **lab)
 
 
-def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
+def _legend(fig, W, H, L, rel, ink, paper, font, labels=False, river=None):
     ticks = rel["legend_ticks"]
     x0, y0, bw, bh = L / W, 1.2 / H, 4.2 / W, 0.14 / H
     if rel.get("hide_legend_tints"):
@@ -666,15 +688,18 @@ def _legend(fig, W, H, L, rel, ink, paper, font, labels=False):
              (rel["contour_color"], 0.25, f"Contour, every {rel['contour_step']} m"),
              (rel["depth_color"], 0.35, "Depth contour, " + ", ".join(str(d) for d in rel["depth_contours"][:6]) + " m …"),
              ]
+    if river:
+        items.append((river, 0.6, "River or stream"))
+    step = 0.8 / (len(items) + 1)
     for i, (c, lw, txt) in enumerate(items):
-        yy = (1.5 - i * 0.2) / H
+        yy = (1.5 - i * step) / H
         fig.add_artist(plt.Line2D([lx, lx + 0.35 / W], [yy, yy], color=c, lw=lw * 1.6, transform=fig.transFigure))
         fig.text(lx + 0.45 / W, yy, txt, fontsize=6.5, family=font, color=ink, va="center")
-    yy = (1.5 - 3 * 0.2) / H
+    yy = (1.5 - len(items) * step) / H
     fig.text(lx + 0.17 / W, yy, "37", fontsize=6, family=font, color=rel["sounding_color"], style="italic",
              ha="center", va="center")
     fig.text(lx + 0.45 / W, yy, "Sounding (sampled depth, m)", fontsize=6.5, family=font, color=ink, va="center")
-    yy = (1.5 - 4 * 0.2) / H
+    yy = (1.5 - (len(items) + 1) * step) / H
     fig.text(lx + 0.17 / W, yy, "▲", fontsize=6, color=ink, ha="center", va="center")
     fig.text(lx + 0.45 / W, yy, "Peak, height in metres" if labels else "Highest point of the elevation grid (m)",
              fontsize=6.5, family=font,
@@ -704,7 +729,8 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font, extra=()):
     y = 0.7 / H
     x = L / W
     items = [("major", "Main highway", st["road_color"], 0.95, "-"), ("road", "Other main road", st["road_color"], 0.5, "-"),
-             ("ferry", "Ferry route", st["ferry_color"], 0.6, (0, (4, 2.5)))]
+             ("ferry", "Ferry route", st["ferry_color"], 0.6, (0, (4, 2.5))),
+             ("taxi", "Water taxi", st["ferry_color"], 0.7, (0, (0.6, 1.8)))]
     for cls, txt, c, lw, ls in items:
         if not (roads.cls == cls).any():
             continue

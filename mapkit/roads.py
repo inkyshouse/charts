@@ -1,6 +1,8 @@
 """Main roads and ferry routes from Natural Earth (public domain), for the nautical charts."""
 from __future__ import annotations
 
+import numpy as np
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +40,9 @@ def draw_roads(ax, roads, style, paper):
     f = roads[roads.cls == "ferry"]
     if len(f):
         f.plot(ax=ax, color=ferry_c, linewidth=0.6, linestyle=(0, (4, 2.5)), zorder=4.3)
+    t = roads[roads.cls == "taxi"]
+    if len(t):
+        t.plot(ax=ax, color=ferry_c, linewidth=0.7, linestyle=(0, (0.6, 1.8)), zorder=4.3)
     for cls, core, casing in (("road", 0.5, 1.2), ("major", 0.95, 1.8)):
         s = roads[roads.cls == cls]
         if len(s):
@@ -64,3 +69,66 @@ def draw_shields(placer, roads, style, per_in, max_n=16):
             if placer.try_text(p.x, p.y, r.ref, [(0, 0, "center", "center")], fontsize=4.8,
                                color=style["road_color"], bbox=box, fontweight="bold") is not None:
                 break
+
+
+def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
+    """Hand-listed roads and ferry routes for a sheet, drawn to fit its own terrain.
+
+    spec: list of dicts {"cls": "major"|"road"|"ferry"|"taxi", "ref": str, "via": [place name or [lon, lat], ...]}.
+    Roads follow the least-cost path between waypoints over the DEM (cost rises with slope, water is
+    impassable), so they hug coasts and valleys like the real road; ferry and water-taxi routes run
+    straight between terminals, each end snapped to the nearest open water.
+    """
+    import geopandas as gpd
+    from scipy.ndimage import distance_transform_edt
+    from shapely.geometry import LineString
+    from skimage.graph import route_through_array
+    from .places import gazetteer
+    from .streams import _chaikin
+    h, w = elev.shape
+    f = max(1, int(np.ceil(max(h, w) / max_px)))
+    e, wat = elev[::f, ::f], sea[::f, ::f]
+    hh, ww = e.shape
+    xmin, xmax, ymin, ymax = ext
+    cell = (xmax - xmin) / ww
+    gy, gx = np.gradient(e, cell)
+    slope = np.hypot(gx, gy)
+    cost = 1 + 60 * slope ** 1.5
+    cost[wat] = 1e6
+    d = gaz_cc and gazetteer(gaz_cc)
+    if d is not None:
+        lon0, lat0, lon1, lat1 = bbox
+        d = d[(d.lon > lon0) & (d.lon < lon1) & (d.lat > lat0) & (d.lat < lat1) & d.fcode.str.startswith("PPL")]
+    _, (ir, ic) = distance_transform_edt(wat, return_indices=True)        # nearest water cell
+    _, (lr, lc) = distance_transform_edt(~wat, return_indices=True)       # nearest land cell
+
+    def rc(p):
+        if isinstance(p, str):
+            m = d[(d.name == p) | (d.ascii == p)]
+            if not len(m):
+                raise KeyError(f"route waypoint not found: {p}")
+            p = (float(m.iloc[0].lon), float(m.iloc[0].lat))
+        x, y = fwd(*p)
+        return (int(np.clip((ymax - y) / (ymax - ymin) * hh, 0, hh - 1)),
+                int(np.clip((x - xmin) / (xmax - xmin) * ww, 0, ww - 1)))
+
+    def xy(r, c):
+        return np.column_stack([xmin + (np.asarray(c) + 0.5) * cell, ymax - (np.asarray(r) + 0.5) * cell])
+
+    rows = []
+    for s in spec:
+        pts = [rc(p) for p in s["via"]]
+        if s["cls"] in ("ferry", "taxi"):
+            a, b = pts[0], pts[-1]
+            pts[0] = (int(ir[a]), int(ic[a])) if not wat[a] else a
+            pts[-1] = (int(ir[b]), int(ic[b])) if not wat[b] else b
+            line = xy(*zip(*pts))
+        else:
+            pts = [(int(lr[p]), int(lc[p])) if wat[p] else p for p in pts]
+            path = []
+            for a, b in zip(pts, pts[1:]):
+                seg, _ = route_through_array(cost, a, b, fully_connected=True, geometric=True)
+                path += seg if not path else seg[1:]
+            line = _chaikin(xy(*zip(*path))[::2], 3)
+        rows.append(dict(cls=s["cls"], ref=s.get("ref", ""), geometry=LineString(line)))
+    return gpd.GeoDataFrame(rows, geometry="geometry", crs=crs)
