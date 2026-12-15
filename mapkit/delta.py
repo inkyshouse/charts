@@ -31,7 +31,7 @@ DELTAS = {
 SERIES = ["okavango-delta", "yukon-delta", "duwamish"]
 STYLE = {"okavango-delta": "swir"}
 ROADS = {"okavango-delta": True}
-ROAD_STYLE = {"road_color": "#5a1e22", "ferry_color": "#2f5f78"}
+ROAD_STYLE = {"road_color": "#7d7873", "ferry_color": "#2f5f78"}
 
 # distributary branches: name -> waypoints (lon, lat); each leg is routed along the wettest ground
 # in the imagery, so the line follows the real channel between these approximate points
@@ -41,13 +41,13 @@ BRANCHES = {
                             (22.56, -18.95)], 1.0),
         ("Nqoga", [(22.56, -18.95), (22.80, -19.00), (23.00, -19.08), (23.18, -19.15)], 0.8),
         ("Maunachira", [(23.18, -19.15), (23.40, -19.17), (23.60, -19.15)], 0.7),
-        ("Khwai", [(23.60, -19.15), (23.80, -19.15)], 0.6),
+        ("Khwai", [(23.60, -19.15), (23.80, -19.15)], 0.6, True),
         ("Jao", [(22.56, -18.95), (22.68, -19.10), (22.85, -19.30)], 0.7),
         ("Boro", [(22.85, -19.30), (23.05, -19.50), (23.25, -19.70), (23.42, -19.88)], 0.7),
-        ("Thaoge", [(22.42, -18.84), (22.33, -19.10), (22.28, -19.35), (22.30, -19.65)], 0.5),
-        ("Santantadibe", [(23.20, -19.30), (23.40, -19.55), (23.57, -19.78)], 0.5),
-        ("Gomoti", [(23.42, -19.42), (23.55, -19.60), (23.62, -19.80)], 0.45),
-        ("Selinda Spillway", [(22.75, -18.95), (23.00, -18.78), (23.20, -18.64), (23.34, -18.55)], 0.45),
+        ("Thaoge", [(22.42, -18.84), (22.33, -19.10), (22.28, -19.35), (22.30, -19.65)], 0.5, True),
+        ("Santantadibe", [(23.18, -19.32), (23.32, -19.50), (23.44, -19.68)], 0.5, True),
+        ("Gomoti", [(23.45, -19.40), (23.58, -19.58), (23.66, -19.76)], 0.45, True),
+        ("Selinda Spillway", [(22.75, -18.95), (23.00, -18.78), (23.20, -18.64), (23.34, -18.55)], 0.45, True),
         ("Thamalakane", [(23.75, -19.65), (23.60, -19.80), (23.42, -19.98), (23.38, -20.10)], 0.7),
         ("Boteti", [(23.38, -20.10), (23.55, -20.17), (23.80, -20.22)], 0.6),
     ],
@@ -153,8 +153,8 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
         roads = roads[roads.cls != "ferry"] if roads is not None and len(roads) else None
         if roads is not None and len(roads):   # at this scale every Natural Earth road here is a trunk road
             roads = roads.assign(cls="major")
-            roads.plot(ax=ax, color="#f6efe9", linewidth=2.6, alpha=0.85, zorder=4.4)
-            roads.plot(ax=ax, color=ROAD_STYLE["road_color"], linewidth=1.3, zorder=4.5)
+            roads.plot(ax=ax, color="#f6efe9", linewidth=2.3, alpha=0.7, zorder=4.4)
+            roads.plot(ax=ax, color=ROAD_STYLE["road_color"], linewidth=1.1, zorder=4.5)
 
     # ---- locator globe
     gr = 0.85
@@ -257,8 +257,9 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
 
 
 def _branches(ax, branches, wetness, geo, ext, per_in, font):
-    """Route each named branch through its waypoints along the wettest ground; draw and label it."""
-    from matplotlib import patheffects as pe
+    """Route each named branch through its waypoints along the wettest ground; draw it with a taper where it
+    dies out in the swamp, and set its name along the curve of the channel."""
+    from matplotlib.collections import LineCollection
     from skimage.graph import route_through_array
     from .streams import _chaikin
     h, w = wetness.shape
@@ -275,31 +276,109 @@ def _branches(ax, branches, wetness, geo, ext, per_in, font):
                 int(np.clip((x - xmin) / (xmax - xmin) * ww, 0, ww - 1)))
 
     boxes = []
-    fig = ax.figure
-    for nm, pts, wgt in branches:
+    for b in branches:
+        nm, pts, wgt = b[:3]
+        ends = len(b) > 3 and b[3]
         path = []
-        for a, b in zip(pts, pts[1:]):
-            seg, _ = route_through_array(cost, rc(a), rc(b), fully_connected=True, geometric=True)
+        for a, c in zip(pts, pts[1:]):
+            seg, _ = route_through_array(cost, rc(a), rc(c), fully_connected=True, geometric=True)
             path += seg if not path else seg[1:]
         r, c = np.asarray(path).T
         xy = _chaikin(np.column_stack([xmin + (c + 0.5) * cell, ymax - (r + 0.5) * cell])[::3], 3)
-        ax.plot(xy[:, 0], xy[:, 1], color="#10222b", lw=1.6 * wgt + 0.9, alpha=0.55, zorder=4.6,
-                solid_capstyle="round", solid_joinstyle="round")
-        ax.plot(xy[:, 0], xy[:, 1], color="#cfefff", lw=1.6 * wgt, zorder=4.7, solid_capstyle="round",
-                solid_joinstyle="round")
-        # label along the middle of the branch
-        i = len(xy) // 2
-        j0, j1 = max(i - 6, 0), min(i + 6, len(xy) - 1)
-        (px0, py0), (px1, py1) = ax.transData.transform([xy[j0], xy[j1]])
-        ang = np.degrees(np.arctan2(py1 - py0, px1 - px0))
-        if ang > 90:
-            ang -= 180
-        elif ang < -90:
-            ang += 180
-        t = ax.text(xy[i, 0], xy[i, 1], nm, fontsize=7.2 if wgt >= 0.8 else 6.4, style="italic", family=font,
-                    color="#e6f7ff", rotation=ang, rotation_mode="anchor", ha="center", va="bottom",
-                    zorder=8, path_effects=[pe.withStroke(linewidth=2.2, foreground="#10222b", alpha=0.85)])
-        boxes.append(t.get_window_extent(fig.canvas.get_renderer()))
+        # width along the line: full, then for a dying branch a taper over its last 45% to a hairline,
+        # fading as it goes (the classic way of showing a channel that loses itself in the swamp)
+        u = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
+        u = u / u[-1]
+        um = (u[:-1] + u[1:]) / 2
+        core = 1.6 * wgt
+        if ends:
+            t = np.clip((um - 0.55) / 0.45, 0, 1)
+            k = (1 - t) ** 1.4
+            lw = 0.15 + (core - 0.15) * k
+            alpha = 0.35 + 0.65 * (1 - t ** 2)
+        else:
+            lw, alpha = np.full(len(um), core), np.ones(len(um))
+        segs = np.stack([xy[:-1], xy[1:]], axis=1)
+        casing = [(0.06, 0.13, 0.17, 0.55 * a_) for a_ in alpha]
+        water = [(0.81, 0.94, 1.0, a_) for a_ in alpha]
+        ax.add_collection(LineCollection(segs, linewidths=lw + 0.9 * np.sqrt(lw / core), colors=casing,
+                                         capstyle="round", joinstyle="round", zorder=4.6))
+        ax.add_collection(LineCollection(segs, linewidths=lw, colors=water, capstyle="round", joinstyle="round",
+                                         zorder=4.7))
+        boxes += _text_along(ax, xy, nm, 7.4 if wgt >= 0.8 else 6.6, font, gap=0.7 * core + 1.2,
+                             where=0.4 if ends else 0.5, avoid=boxes)
+    return boxes
+
+
+def _text_along(ax, xy, text, size, font, gap=2.0, where=0.5, spacing=0.6, avoid=()):
+    """Set `text` letter by letter along a polyline (data coords), upright for reading and `gap` points off
+    the line. The lettering follows a smoothed copy of the channel (a label must not mimic every wiggle)
+    and sits on the calmest stretch near fraction `where` of the line. Returns the letters' boxes."""
+    from matplotlib import patheffects as pe
+    from matplotlib.font_manager import FontProperties
+    from scipy.ndimage import gaussian_filter1d
+    fig = ax.figure
+    r = fig.canvas.get_renderer()
+    px = fig.dpi / 72
+    fp = FontProperties(family=font, style="italic", size=size)
+    widths = np.array([r.get_text_width_height_descent(ch, fp, ismath=False)[0] + spacing * px for ch in text])
+    total = widths.sum()
+    d = ax.transData.transform(xy)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(d, axis=0).T))]
+    if total > 0.8 * s[-1]:
+        return []
+    g = np.arange(0, s[-1], 1.0)                              # resample every display pixel
+    d = np.column_stack([np.interp(g, s, d[:, 0]), np.interp(g, s, d[:, 1])])
+    sig = max(6.0, 0.4 * total)
+    d = np.column_stack([gaussian_filter1d(d[:, 0], sig, mode="nearest"),
+                         gaussian_filter1d(d[:, 1], sig, mode="nearest")])
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(d, axis=0).T))]
+    ang_all = np.unwrap(np.arctan2(np.gradient(d[:, 1]), np.gradient(d[:, 0])))
+    # candidate stretches: little turning under the label, close to `where`; best first
+    cands = []
+    for c in np.linspace(0.12, 0.88, 39) * s[-1]:
+        a, b = c - total / 2, c + total / 2
+        if a < 0.03 * s[-1] or b > 0.97 * s[-1]:
+            continue
+        m = (s >= a) & (s <= b)
+        turn = np.ptp(ang_all[m]) if m.any() else 9
+        if turn < 1.0:
+            cands.append((turn + 0.8 * abs(c / s[-1] - where), a))
+
+    def layout(start):
+        dd, ss = d, s
+        a0, a1 = np.interp([start, start + total], ss, dd[:, 0])
+        if a1 < a0:                                           # read left to right
+            dd, ss = dd[::-1], ss[-1] - ss[::-1]
+            start = ss[-1] - start - total
+        out, pos = [], start
+        for ch, cw in zip(text, widths):
+            x0, y0 = np.interp(pos, ss, dd[:, 0]), np.interp(pos, ss, dd[:, 1])
+            x1, y1 = np.interp(pos + cw, ss, dd[:, 0]), np.interp(pos + cw, ss, dd[:, 1])
+            ang = np.arctan2(y1 - y0, x1 - x0)
+            nx, ny = -np.sin(ang), np.cos(ang)                # left-hand normal: "above" for upright text
+            out.append((ch, (x0 + x1) / 2 + nx * gap * px, (y0 + y1) / 2 + ny * gap * px, ang, cw))
+            pos += cw
+        return out
+
+    hgt = size * px
+    for _, start in sorted(cands):
+        lay = layout(start)
+        if any(b.x0 - 2 < cx < b.x1 + 2 and b.y0 - 2 < cy + hgt * 0.35 < b.y1 + 2
+               for _, cx, cy, _, _ in lay for b in avoid):
+            continue
+        break
+    else:
+        return []
+    inv = ax.transData.inverted()
+    boxes = []
+    halo = [pe.withStroke(linewidth=2.2, foreground="#10222b", alpha=0.85)]
+    for ch, cx, cy, ang, cw in lay:
+        if ch != " ":
+            t = ax.text(*inv.transform((cx, cy)), ch, fontproperties=fp, color="#e6f7ff",
+                        rotation=np.degrees(ang), rotation_mode="anchor", ha="center", va="baseline",
+                        zorder=8, path_effects=halo)
+            boxes.append(t.get_window_extent(r))
     return boxes
 
 
