@@ -135,6 +135,10 @@ def traced_routes(spec, elev, ext, sea, fwd, crs, gaz_cc, bbox, max_px=1500):
                 seg, _ = route_through_array(sea_cost, a, b, fully_connected=True, geometric=True)
                 path += seg if not path else seg[1:]
             line = _sail(xy(*zip(*path)), wat, ext, cell, dland)
+            if s.get("tail"):        # fixed points beyond the grid (off the sheet edge), drawn as given
+                tl = np.column_stack(fwd(*np.asarray(s["tail"], float).T))
+                k = max(2, len(line) // 12)
+                line = np.vstack([line[:-k], _chaikin(np.vstack([line[-k:], tl]), 3)])
         else:
             pts = [(int(lr[p]), int(lc[p])) if wat[p] else p for p in pts]
             path = []
