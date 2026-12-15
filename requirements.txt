@@ -11,3 +11,4 @@ mapbox-earcut>=1.0
 pypdf>=4
 networkx
 rasterio>=1.4
+pysheds>=0.5

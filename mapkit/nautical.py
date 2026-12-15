@@ -42,8 +42,9 @@ EXTRA = {
         page="20x24in", header=("COAST OF BRITISH COLUMBIA", "Strait of Georgia"),
         crs="+proj=merc +lat_ts=49.76 +lon_0=-124.475 +datum=WGS84 +units=m +no_defs",
         projection="Mercator projection, true scale at 49°46′N, WGS 84",
-        water=dict(lakes=[("jrc", 60)]),
-        note="Lakes from JRC Global Surface Water (water in 60% or more of observations, 1984–2021).",
+        water=dict(lakes=[("jrc", 60)]), streams=3.0,
+        note=("Lakes from JRC Global Surface Water (water in 60% or more of observations, 1984–2021); "
+              "rivers and streams traced from the elevation data (catchments over 3 km²)."),
     ),
     "palestine": dict(
         page="20x30in", roads=False, period_roads=True, railways=True, margin_bottom=2.45, header=("HISTORICAL SHEET", "Palestine, 1943"), title_ar="فلسطين",
@@ -332,6 +333,14 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
             ax.contour(X, Y, gaussian_filter(dist, 0.8 * sig), levels=[lv_], colors=pal["coast"],
                        linewidths=0.45 - 0.25 * i / n_l, alpha=0.75 - 0.5 * i / n_l, zorder=3.5)
         del dist
+    n_streams = 0
+    if ex.get("streams") and inland:     # drainage traced from the DEM (small rivers are not in Natural Earth)
+        from .streams import streams as dem_streams
+        river_c = rel.get("river_color", rel.get("label_water", "#3d6a80"))
+        for xy, o in dem_streams(elev, ext, sea | lakes, ex["streams"]):
+            ax.plot(xy[:, 0], xy[:, 1], color=river_c, lw=0.22 + 0.22 * (o - 1), alpha=0.9, zorder=3.8,
+                    solid_capstyle="round", solid_joinstyle="round")
+            n_streams += 1
     if ex.get("rivers"):
         from .historic import rivers as ne_rivers
         for g in ne_rivers(ex["rivers"], bbox).geometry:
@@ -482,7 +491,9 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     # ---- legend strip
     _legend(fig, width, H, L, rel, ink, paper, font, labels)
     if has_roads:
-        _road_legend(fig, width, H, L, roads, road_style, ink, paper, font)
+        _road_legend(fig, width, H, L, roads, road_style, ink, paper, font,
+                     [("River or stream", rel.get("river_color", rel.get("label_water", "#3d6a80")), 0.6)]
+                     if n_streams else [])
     if frontier is not None:
         _frontier_legend(fig, width, H, L, ex, rel, ink, font, road_style if period_roads is not None else None,
                          paper)
@@ -689,7 +700,7 @@ def _legend_engraved(fig, W, H, L, rel, ink, font, labels):
              fontsize=6.5, family=font, color=ink, style="italic")
 
 
-def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
+def _road_legend(fig, W, H, L, roads, st, ink, paper, font, extra=()):
     y = 0.7 / H
     x = L / W
     items = [("major", "Main highway", st["road_color"], 0.95, "-"), ("road", "Other main road", st["road_color"], 0.5, "-"),
@@ -702,6 +713,11 @@ def _road_legend(fig, W, H, L, roads, st, ink, paper, font):
                                       transform=fig.transFigure))
         fig.add_artist(plt.Line2D([x, x + 0.35 / W], [y, y], color=c, lw=lw * 1.6, linestyle=ls,
                                   transform=fig.transFigure))
+        t = fig.text(x + 0.45 / W, y, txt, fontsize=6.5, family=font, color=ink, va="center")
+        bb = t.get_window_extent(fig.canvas.get_renderer())
+        x = (bb.x1 / fig.dpi + 0.3) / W
+    for txt, c, lw in extra:
+        fig.add_artist(plt.Line2D([x, x + 0.35 / W], [y, y], color=c, lw=lw * 1.6, transform=fig.transFigure))
         t = fig.text(x + 0.45 / W, y, txt, fontsize=6.5, family=font, color=ink, va="center")
         bb = t.get_window_extent(fig.canvas.get_renderer())
         x = (bb.x1 / fig.dpi + 0.3) / W
