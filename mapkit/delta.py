@@ -148,10 +148,13 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
     # ---- main roads (Natural Earth), dark lines with a pale casing so they read over the imagery
     roads = None
     if ROADS.get(name):
-        from .roads import draw_roads, load_roads
+        from .roads import load_roads
         roads = load_roads(geo.ll, geo.crs)
         roads = roads[roads.cls != "ferry"] if roads is not None and len(roads) else None
-        draw_roads(ax, roads, ROAD_STYLE, "#f6efe9")
+        if roads is not None and len(roads):   # at this scale every Natural Earth road here is a trunk road
+            roads = roads.assign(cls="major")
+            roads.plot(ax=ax, color="#f6efe9", linewidth=2.6, alpha=0.85, zorder=4.4)
+            roads.plot(ax=ax, color=ROAD_STYLE["road_color"], linewidth=1.3, zorder=4.5)
 
     # ---- locator globe
     gr = 0.85
@@ -215,7 +218,7 @@ def delta(name, out_path, sheet=None, palette="nautical", width=DESIGN_W, dpi=15
         fig.text((cx_ + sw + gap) / width, (cy_ + 0.1) / H, label, fontsize=7, family=font, color=ink,
                  va="center")
     if roads is not None and len(roads):          # road symbols in the free slots after the colour key
-        for j, (cls, txt, lw) in enumerate([("major", "Main road", 0.95), ("road", "Other road", 0.5)]):
+        for j, (cls, txt, lw) in enumerate([("major", "Main road", 0.8)]):
             if not (roads.cls == cls).any():
                 continue
             cx_ = L + (len(key) % 4) * 1.9                # the free slot in the key's last row
