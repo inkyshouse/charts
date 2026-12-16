@@ -1,9 +1,11 @@
 """River basins traced from elevation: catchment outline, main-stem profile, area and length.
 
 The elevation tiles are routed with D8 flow directions (pysheds). Across flat country such as the
-Kalahari a plain DEM routes rivers into the wrong valleys, so the main rivers of Natural Earth are
-burned 40 m into the surface first. The catchment is everything that drains to the outlet; the
-main stem is the longest flow path to it. Results are cached under data/basin/ (not committed).
+Kalahari or the Langres plateau a plain DEM routes rivers into the wrong valleys, so the main rivers
+of Natural Earth are burned into the surface first, each along a bed that only falls downstream (deep
+at the head, easing to the true surface at the mouth). The catchment is everything that drains to the
+outlet; the profile follows the flow path from the named source (or the farthest one) to it.
+Results are cached under data/basin/ (not committed) and recomputed when a basin's settings change.
 """
 from __future__ import annotations
 
@@ -17,9 +19,38 @@ from . import relief
 
 CACHE = Path(__file__).resolve().parent.parent / "data" / "basin"
 NE_RIVERS = Path(__file__).resolve().parent.parent / "data" / "naturalearth" / "ne_10m_rivers_lake_centerlines.zip"
+VERSION = 2          # bump when the routing method changes, so cached basins are recomputed
 D8 = {64: (-1, 0), 128: (-1, 1), 1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1), 32: (-1, -1)}
 
 BASINS = {
+    "thames": dict(
+        name="Thames",
+        bbox=(-2.4, 50.95, 1.15, 52.35),
+        burn=["Thames", "Severn"],
+        main="Thames",                       # outlet: down the Thames to the sea
+        outlet_name="Thames Estuary",
+        source_near=(-2.030, 51.694),        # Thames Head, the official source near Kemble
+        end_name="the estuary",
+        marks=[("Oxford", -1.257, 51.75), ("Reading", -0.97, 51.46), ("Teddington", -0.325, 51.425),
+               ("London Bridge", -0.088, 51.508)],
+        rivers=[("Thames", -1.55, 51.66), ("Kennet", -1.35, 51.42), ("Cherwell", -1.30, 52.02),
+                ("Lea", -0.02, 51.80), ("Medway", 0.45, 51.20)],
+        countries=[("ENGLAND", -1.9, 52.15), ("WALES", -2.3, 51.9)],
+    ),
+    "seine": dict(
+        name="Seine",
+        bbox=(-0.3, 46.6, 6.8, 50.9),
+        burn=["Seine", "Marne", "Yonne", "Loire", "Maas", "Schelde", "Sane", "Doubs", "Vienne"],
+        main="Seine",                        # outlet: down the Seine to the sea
+        outlet_name="Seine Estuary",
+        source_near=(4.716, 47.487),         # Source-Seine, the official source on the Langres plateau
+        end_name="the sea",
+        marks=[("Troyes", 4.07, 48.30), ("Montereau", 2.95, 48.385), ("Paris", 2.35, 48.857),
+               ("Rouen", 1.09, 49.443)],
+        rivers=[("Seine", 3.9, 48.6), ("Marne", 3.6, 49.0), ("Oise", 2.7, 49.45), ("Yonne", 3.45, 47.75),
+                ("Aube", 4.55, 48.45), ("Eure", 1.30, 48.75)],
+        countries=[("FRANCE", 1.3, 47.4), ("BELGIUM", 4.8, 50.25)],
+    ),
     "okavango-delta": dict(
         name="Okavango",
         bbox=(14.0, -21.5, 24.5, -11.5),
@@ -50,7 +81,7 @@ def _geod():
     return Geod(ellps="WGS84")
 
 
-def _route(e, ext, burn_names):
+def _route(e, ext, burn_names, depth=40.0):
     import rasterio
     import geopandas as gpd
     from rasterio.features import rasterize
@@ -65,7 +96,25 @@ def _route(e, ext, burn_names):
     rv = rv[rv.name.isin(burn_names)].to_crs(3857)
     burn = rasterize(((g, 1) for g in rv.geometry), out_shape=(hh, ww), transform=tf,
                      all_touched=True).astype(bool)
-    e2 = np.where(burn, e - 40.0, e).astype(np.float64)
+    # burn each river so its bed only ever falls downstream: a generalised line that strays over a
+    # rise would otherwise dam its own trench and spill the water into the next valley
+    from scipy.ndimage import minimum_filter
+    emin = minimum_filter(e, 3)
+    bed = np.full(e.shape, np.inf)
+    cell = (xmax - xmin) / ww
+    for g in rv.geometry:
+        for part in getattr(g, "geoms", [g]):
+            n = max(2, int(part.length / (cell * 0.5)))
+            pts = np.array([part.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, n)])
+            c = np.clip(((pts[:, 0] - xmin) / cell).astype(int), 0, ww - 1)
+            r = np.clip(((ymax - pts[:, 1]) / ((ymax - ymin) / hh)).astype(int), 0, hh - 1)
+            z = emin[r, c]
+            if z[0] < z[-1]:                     # orient source -> mouth
+                r, c, z = r[::-1], c[::-1], z[::-1]
+            # deep at the head, easing to the true surface at the mouth so the trench never ends in a pit
+            z = np.minimum.accumulate(np.minimum.accumulate(z) - depth * np.linspace(1, 0, len(z)))
+            np.minimum.at(bed, (r, c), z)
+    e2 = np.where(np.isfinite(bed), np.minimum(e, bed), e).astype(np.float64)
     with tempfile.NamedTemporaryFile(suffix=".tif") as tmp:
         with rasterio.open(tmp.name, "w", driver="GTiff", width=ww, height=hh, count=1, dtype="float64",
                            transform=tf, crs="EPSG:3857") as dst:
@@ -114,27 +163,54 @@ def _snap(acc, mask, tf, lon, lat, w=12):
     mx, my = relief.merc(lon, lat)
     c, r = ~tf * (float(mx), float(my))
     r, c = int(r), int(c)
-    sub = np.where(mask[r - w:r + w + 1, c - w:c + w + 1], acc[r - w:r + w + 1, c - w:c + w + 1], 0)
+    hh, ww = acc.shape
+    if not (0 <= r < hh and 0 <= c < ww):
+        raise ValueError(f"point {lon}, {lat} lies outside the basin's elevation grid")
+    r0, c0 = max(0, r - w), max(0, c - w)
+    sub = np.where(mask[r0:r + w + 1, c0:c + w + 1], acc[r0:r + w + 1, c0:c + w + 1], 0)
     if sub.max() <= 0:
-        sub = acc[r - w:r + w + 1, c - w:c + w + 1]
+        sub = acc[r0:r + w + 1, c0:c + w + 1]
     i, j = np.unravel_index(int(np.argmax(sub)), sub.shape)
-    return r - w + i, c - w + j
+    return r0 + i, c0 + j
 
 
 def basin(key, log=print):
     """-> dict with outline (lon/lat rings), dry part, streams, profile and stats. Cached as JSON."""
+    import hashlib
     spec = BASINS[key]
+    labels = dict(rivers=spec.get("rivers", []), countries=spec.get("countries", []))
+    route_spec = {k: v for k, v in spec.items() if k not in ("rivers", "countries")}
+    stamp = hashlib.md5(json.dumps([route_spec, VERSION], sort_keys=True).encode()).hexdigest()[:12]
     CACHE.mkdir(parents=True, exist_ok=True)
     cf = CACHE / f"{key}.json"
     if cf.exists():
-        return json.loads(cf.read_text())
+        out = json.loads(cf.read_text())
+        if out.get("stamp") == stamp:
+            out["labels"] = labels           # labels are display only: never stale
+            return out
     e, ext, _ = relief.dem(spec["bbox"], target_px=2200, max_tiles=400)
     e = e.astype(np.float64)
     xmin, xmax, ymin, ymax = ext
     hh, ww = e.shape
-    fdir, acc, burn, tf = _route(e, ext, spec["burn"])
+    fdir, acc, burn, tf = _route(e, ext, spec["burn"], spec.get("burn_depth", 40.0))
     tr = _downstream(fdir)
-    r0, c0 = _snap(acc, burn, tf, *spec["outlet"])
+    if spec.get("main"):     # outlet: the cell on the main river's own line that drains the most
+        import geopandas as gpd
+        from rasterio.features import rasterize
+        rv = gpd.read_file(f"zip://{NE_RIVERS}")
+        rv = rv[rv.name == spec["main"]].to_crs(3857)
+        on = rasterize(((g_, 1) for g_ in rv.geometry), out_shape=(hh, ww), transform=tf,
+                       all_touched=True).astype(bool)
+        from scipy.ndimage import binary_dilation
+        on = binary_dilation(on, iterations=2)
+        k_ = int(np.argmax(np.where(on, acc, -1)))
+        # the generalised line strays from the channel near its end: carry on down the flow path to
+        # the sea (or the grid edge) so the whole estuary's catchment is counted
+        while tr[k_] >= 0 and e.ravel()[k_] > 0:
+            k_ = int(tr[k_])
+        r0, c0 = divmod(k_, ww)
+    else:
+        r0, c0 = _snap(acc, burn, tf, *spec["outlet"], w=spec.get("snap", 12))
     catch = _upstream(tr, r0 * ww + c0).reshape(hh, ww)
     # true cell areas and step lengths (the grid is Web Mercator)
     rows = np.arange(hh)
@@ -161,7 +237,19 @@ def basin(key, log=print):
         step = (np.hypot(cw, chh) if diag else (cw if R[n] == R[t] else chh)) * k[R[n]] / 1000.0
         dist[n] = dist[t] + step
     act = catch & ~dry
-    src = int(np.argmax(np.where(act.ravel(), dist, -1)))
+    longest = int(np.argmax(np.where(act.ravel(), dist, -1)))
+    longest_km = float(dist[longest])
+    src = longest
+    if spec.get("source_near"):     # the named source: farthest cell within ~6 km of it
+        sx, sy = relief.merc(*spec["source_near"])
+        sc, sr = ~tf * (float(sx), float(sy))
+        near = np.zeros_like(catch)
+        rr_ = int(6000 / (chh * k[int(sr)]))
+        near[max(0, int(sr) - rr_):int(sr) + rr_ + 1, max(0, int(sc) - rr_):int(sc) + rr_ + 1] = True
+        if (act & near).any():
+            src = int(np.argmax(np.where((act & near).ravel(), dist, -1)))
+        else:
+            log(f"  {key}: no catchment cell within 6 km of the named source; using the farthest source")
     path = [src]
     while path[-1] != r0 * ww + c0 and tr[path[-1]] >= 0 and len(path) < hh * ww:
         path.append(int(tr[path[-1]]))
@@ -243,12 +331,13 @@ def basin(key, log=print):
         name=spec["name"], area_km2=area, dry_area_km2=dry_area, dry_name=(spec.get("dry") or [None])[0],
         outlet_name=spec["outlet_name"], end_name=spec.get("end_name"), outlet_km=outlet_km,
         length_km=float(pd[-1]), source=[float(plon[0]), float(plat[0])], source_m=float(pe[0]),
-        end_m=float(pe[-1]),
+        end_m=float(pe[-1]), longest_km=longest_km,
+        longest_source=[float(v) for v in relief.inv_merc(*(tf * (longest % ww + 0.5, longest // ww + 0.5)))],
         outline=poly(catch), dry_outline=poly(dry) if dry.any() else None,
         profile=dict(km=np.round(pd, 2).tolist(), m=np.round(pe, 1).tolist(),
                      lonlat=np.round(np.column_stack([plon, plat]), 4).tolist()),
         marks=marks, streams=lines,
-        labels=dict(rivers=spec.get("rivers", []), countries=spec.get("countries", [])),
+        labels=labels, stamp=stamp,
     )
     cf.write_text(json.dumps(out))
     log(f"  {key}: catchment {area:,.0f} km2 ({dry_area:,.0f} km2 {out['dry_name']}), "
