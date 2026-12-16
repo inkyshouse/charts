@@ -147,6 +147,7 @@ def build(out=OUT / "gallery.html", full_px=1800, thumb_px=760):
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map Gallery</title>
+<meta name="claude:search" content="A gallery of finished map sheets: nautical relief charts of Nova Scotia, Iceland and the Kerguelen Islands, a Mercator chart of the Powell River coast, and a Landsat satellite map of the Okavango Delta. Click a sheet to open it large and zoom to full size; arrow keys move between sheets. Styled like a printed atlas or chart catalogue.">
 <style>{CSS}</style></head>
 <body>
 <header><h1>MAP GALLERY</h1>
