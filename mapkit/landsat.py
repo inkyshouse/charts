@@ -24,12 +24,24 @@ ATTRIBUTION = ("Imagery: Landsat 8–9 Collection 2 Level-2 surface reflectance,
                "Geological Survey, via Microsoft Planetary Computer")
 BANDS = ("nir08", "red", "green")          # shown as R, G, B
 SCALE, OFFSET = 0.0000275, -0.2            # Collection 2 L2 surface reflectance
+ST_SCALE, ST_OFFSET = 0.00341802, 149.0     # Collection 2 L2 surface temperature (lwir11), kelvin
+
+
+def surface_temp_c(refl_scaled):
+    """mosaic() scales every band as reflectance; undo that for lwir11 and return degrees Celsius."""
+    dn = (np.asarray(refl_scaled, np.float32) - OFFSET) / SCALE
+    return dn * ST_SCALE + ST_OFFSET - 273.15
+
+
+def surface_temp_anomaly_c(anom_scaled):
+    """mosaic(anomaly=True) output for lwir11, as degrees Celsius above or below the scene median."""
+    return np.asarray(anom_scaled, np.float32) / SCALE * ST_SCALE
 
 
 def search(bbox, months, years=(2019, 2025), max_cloud=15, limit=200):
     """Landsat 8/9 L2 items over a lon/lat bbox in the given months, least cloudy first."""
     import requests
-    cache = CACHE / f"search2_{'_'.join(f'{v:.2f}' for v in bbox)}_{'-'.join(map(str, months))}_{max_cloud}.json"
+    cache = CACHE / f"search3_{'_'.join(f'{v:.2f}' for v in bbox)}_{'-'.join(map(str, months))}_{max_cloud}.json"
     if cache.exists():
         return json.loads(cache.read_text())
     items, body = [], {
@@ -48,7 +60,7 @@ def search(bbox, months, years=(2019, 2025), max_cloud=15, limit=200):
     items.sort(key=lambda f: f["properties"]["eo:cloud_cover"])
     slim = [{"id": f["id"], "date": f["properties"]["datetime"][:10], "cloud": f["properties"]["eo:cloud_cover"],
              "path_row": f"{f['properties'].get('landsat:wrs_path')}/{f['properties'].get('landsat:wrs_row')}",
-             "bbox": f["bbox"], "assets": {k: f["assets"][k]["href"] for k in ("nir08", "red", "green", "blue", "swir16", "qa_pixel") if k in f["assets"]}}
+             "bbox": f["bbox"], "assets": {k: f["assets"][k]["href"] for k in ("nir08", "red", "green", "blue", "swir16", "swir22", "lwir11", "qa_pixel") if k in f["assets"]}}
             for f in items]
     CACHE.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(slim))
@@ -90,11 +102,14 @@ def _warp(href, token, dst_crs, transform, shape, resampling):
         return v.read(1)
 
 
-def mosaic(items, crs, ext, shape, keep=5, workers=4, bands=BANDS, log=print):
+def mosaic(items, crs, ext, shape, keep=5, workers=4, bands=BANDS, log=print, anomaly=False):
     """Median colour-infrared reflectance (h, w, 3) on the sheet grid and the clear-observation count.
 
     Scenes are taken least-cloudy first; each pixel keeps its first `keep` clear observations
-    (bounded memory), and the result is their per-band median, which hides scene seams."""
+    (bounded memory), and the result is their per-band median, which hides scene seams.
+    With anomaly=True each scene is first offset by its own clear-sky median, so the result shows
+    how a pixel compares with its surroundings on the same day (used for surface temperature,
+    where day-to-day weather would otherwise leave seams between scenes)."""
     from concurrent.futures import ThreadPoolExecutor
     from rasterio.enums import Resampling
     from rasterio.transform import from_bounds
@@ -125,7 +140,10 @@ def mosaic(items, crs, ext, shape, keep=5, workers=4, bands=BANDS, log=print):
             r, c = np.nonzero(ok)
             slot = n[r, c]
             for k, b in enumerate(arr):
-                obs[slot, r, c, k] = (b[r, c].astype(np.float32) * SCALE + OFFSET).astype(np.float16)
+                v = b.astype(np.float32) * SCALE + OFFSET
+                if anomaly:
+                    v -= np.median(v[~bad & (b > 0)])
+                obs[slot, r, c, k] = v[r, c].astype(np.float16)
             n[r, c] += 1
             if (n >= keep).all():
                 break

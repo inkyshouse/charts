@@ -15,39 +15,72 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "out"
 
-SECTIONS = [
-    ("Island Series", "Nautical relief charts of three islands, one series style: muted height and depth "
-     "tints over hillshade, contours, soundings, a degree border and a locator globe. Each sheet is drawn "
-     "in a Lambert conformal conic projection fitted to its island, so the scale bars hold across the sheet.", [
-        dict(file="chart-nova-scotia.png", title="Nova Scotia", sub="with Cape Breton Island",
-             tag="Island Series · Sheet 1 of 3",
-             facts=["Lambert conformal conic, 43°54′N and 46°30′N", "Relief and bathymetry, main roads, ferries",
-                    "Print: 20 × 20 in"]),
-        dict(file="chart-iceland.png", title="Iceland", sub="Ísland",
-             tag="Island Series · Sheet 2 of 3",
-             facts=["Lambert conformal conic, 64°15′N and 65°45′N", "Ring Road and route numbers, ice caps",
-                    "Print: 20 × 20 in"]),
-        dict(file="chart-kerguelen.png", title="Kerguelen Islands", sub="Îles Kerguelen",
-             tag="Island Series · Sheet 3 of 3",
-             facts=["Lambert conformal conic, 49°47′S and 48°45′S", "French place names, Cook ice cap",
-                    "Print: 20 × 20 in"]),
-    ]),
-    ("Coast of British Columbia", "The same chart style taken in close, on the Mercator projection that "
-     "sea charts use: the Malaspina Strait with the mountains above Powell River.", [
-        dict(file="chart-powell-river.png", title="Powell River", sub="Malaspina Strait, with Texada and Savary Islands",
-             tag="Coast of British Columbia",
-             facts=["Mercator, true scale at 49°46′N", "Lakes from JRC Global Surface Water, streams traced "
-                    "from elevation", "Highway 101, BC Ferries routes and the Savary water taxi",
-                    "Print: 20 × 24 in"]),
-    ]),
-    ("Delta Series", "Real satellite imagery rather than drawn relief: each sheet is a cloud-free mosaic of "
-     "Landsat 8–9 scenes, with the river's channels, a long profile and the whole watershed.", [
-        dict(file="delta-okavango-delta.png", title="Okavango Delta", sub="Botswana",
-             tag="Delta Series · Sheet 1 of 3",
-             facts=["Landsat shortwave infrared (bands 6, 5, 4), 35 scenes, Jul–Sep 2025",
-                    "Distributary channels, yearly flood chart", "River profile from the Cubango's source to "
-                    "Maun; watershed 231,000 km²"]),
-    ]),
+# Each series: a cover sheet for the home page, a longer description, its finished sheets and the
+# sheets still planned (shown as placeholders so the shape of the series is visible).
+SERIES = [
+    dict(id="island-series", name="Island Series", cover="chart-iceland.png",
+         lede="Nautical relief charts of islands at the edge of the sea.",
+         about=["Each sheet treats an island the way a sea chart would: muted height tints and depth tints "
+                "under a soft hillshade, brown contours every 100 m, blue depth contours and scattered "
+                "soundings, a black-and-white degree border and a locator globe.",
+                "Every sheet uses a Lambert conformal conic projection fitted to its own island, so shapes "
+                "are true and the scale bars hold across the whole sheet. The legend, page and type are "
+                "identical across the series, so the islands can be compared side by side."],
+         specs=[("Projection", "Lambert conformal conic, fitted per island"),
+                ("Relief", "Terrain Tiles elevation and bathymetry, hillshade, contours"),
+                ("Names", "GeoNames, in the local language"),
+                ("Print", "20 × 20 in, archival matte")],
+         sheets=[
+            dict(file="chart-nova-scotia.png", title="Nova Scotia", sub="with Cape Breton Island",
+                 tag="Sheet 1 of 3", facts=["Standard parallels 43°54′N and 46°30′N",
+                 "100-series highways and three ferries"]),
+            dict(file="chart-iceland.png", title="Iceland", sub="Ísland", tag="Sheet 2 of 3",
+                 facts=["Standard parallels 64°15′N and 65°45′N", "Ring Road, ice caps, Icelandic names"]),
+            dict(file="chart-kerguelen.png", title="Kerguelen Islands", sub="Îles Kerguelen", tag="Sheet 3 of 3",
+                 facts=["Standard parallels 49°47′S and 48°45′S", "Cook ice cap, French names"]),
+         ]),
+    dict(id="coastal-charts", name="Coastal Charts", cover="chart-powell-river.png",
+         lede="The island style taken in close, on the projection sea charts use.",
+         about=["Tighter sheets of working coastlines in the same relief style as the Island Series, but "
+                "on the Mercator projection, as real sea charts are. They add lakes from the satellite "
+                "water record, streams traced from the elevation, and ferry routes worked out through open "
+                "water with sea room off every shore."],
+         specs=[("Projection", "Mercator, true scale at the sheet's centre"),
+                ("Water", "JRC Global Surface Water lakes, streams traced from elevation"),
+                ("Routes", "Roads fitted to terrain, ferries routed through open water"),
+                ("Print", "20 × 24 in")],
+         sheets=[
+            dict(file="chart-powell-river.png", title="Powell River", sub="Malaspina Strait, with Texada and Savary",
+                 tag="Sheet 1", facts=["Highway 101 from Lund to Saltery Bay",
+                 "BC Ferries routes and the Savary water taxi"]),
+         ]),
+    dict(id="delta-series", name="Delta Series", cover="delta-okavango-delta.png",
+         lede="Rivers seen from orbit: where they spread, end and meet the sea.",
+         about=["Real satellite imagery rather than drawn relief. Each sheet is a cloud-free mosaic built "
+                "from many Landsat or Sentinel scenes, shown in the band combination that best tells that "
+                "river's story: shortwave infrared for the Okavango's hidden swamp, natural colour or "
+                "thermal for others.",
+                "Under each map runs the river's long profile from its farthest source to its end, beside "
+                "a map of the whole watershed traced from elevation, with its area and length. The "
+                "Okavango is the odd one out: it never reaches the sea, ending instead in the Kalahari "
+                "sand."],
+         specs=[("Imagery", "Landsat 8–9 and Sentinel-1/2 via Microsoft Planetary Computer"),
+                ("Watersheds", "Traced from elevation with the main rivers burned in"),
+                ("Lettering", "River names set along their channels"),
+                ("Scale", "Statute miles and kilometres")],
+         sheets=[
+            dict(file="delta-okavango-delta.png", title="Okavango Delta", sub="Botswana", tag="Sheet 1",
+                 facts=["Landsat shortwave infrared, flood peak 2025", "Watershed 231,000 km², 1,440 km to Maun"]),
+            dict(file="delta-yukon-delta.png", title="Yukon Delta", sub="Alaska", tag="Draft",
+                 facts=["Landsat colour infrared, summers 2019–2025", "Band style still to be chosen"]),
+            dict(planned=True, title="Thames", sub="England", tag="In progress",
+                 facts=["Watershed 12,826 km², 260 km from Thames Head",
+                        "Candidate: summer surface temperature (London's heat island)"]),
+            dict(planned=True, title="Seine", sub="France", tag="In progress",
+                 facts=["Watershed 72,700 km² to the estuary, 619 km from Source-Seine"]),
+            dict(planned=True, title="Duwamish", sub="Seattle, before the Ballard Locks", tag="Planned",
+                 facts=["Reconstructed from historical aerial photos and plats"]),
+         ]),
 ]
 
 CSS = """
@@ -89,19 +122,54 @@ footer { max-width:1240px; margin:40px auto 0; padding:22px 28px 48px; color:var
   padding:7px 13px; cursor:pointer; border-radius:2px; }
 #bar button:hover { border-color:#e9e4d8; }
 .btns { display:flex; gap:8px; flex-shrink:0; }
+/* home: one cover per series */
+.series { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:34px; align-items:start;
+  border-top:1px solid var(--rule); padding:34px 0 8px; }
+.series .cover { display:block; border:1px solid var(--rule); background:#fff; padding:10px;
+  transition:transform .18s ease, box-shadow .18s ease; }
+.series .cover:hover, .series .cover:focus-visible { transform:translateY(-3px); box-shadow:0 10px 28px rgba(34,48,58,.13); outline:none; }
+.series .cover img { width:100%; height:auto; display:block; }
+.series h2 { font-size:clamp(26px,3vw,36px); margin:0 0 4px; letter-spacing:.03em; }
+.lede { font-style:italic; color:var(--soft); font-size:17px; margin:0 0 16px; }
+.series p.about { margin:0 0 12px; line-height:1.6; font-size:15.5px; max-width:60ch; }
+dl.specs { display:grid; grid-template-columns:max-content 1fr; gap:6px 16px; margin:18px 0; font-size:14px; }
+dl.specs dt { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); padding-top:3px; }
+dl.specs dd { margin:0; }
+.count { font-size:14px; color:var(--soft); margin:0 0 14px; }
+a.go { display:inline-block; font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink);
+  text-decoration:none; border:1px solid var(--ink); padding:9px 16px; }
+a.go:hover, a.go:focus-visible { background:var(--ink); color:var(--paper); }
+/* series page */
+.back { font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); text-decoration:none; }
+.back:hover { text-decoration:underline; }
+.page-head { max-width:1240px; margin:0 auto; padding:40px 28px 4px; }
+.page-head h1 { font-size:clamp(30px,4vw,46px); margin:10px 0 4px; letter-spacing:.04em; }
+.page-head .about { max-width:78ch; line-height:1.6; }
+.card.planned { cursor:default; border-style:dashed; background:transparent; }
+.card.planned:hover { transform:none; box-shadow:none; }
+.ph { aspect-ratio:1/1; border:1px dashed var(--rule); display:flex; align-items:center; justify-content:center;
+  color:var(--soft); font-style:italic; font-size:15px; background:repeating-linear-gradient(135deg,transparent 0 11px,rgba(34,48,58,.04) 11px 12px); }
+.view { display:none; } .view.on { display:block; }
+@media (max-width:820px) { .series { grid-template-columns:1fr; gap:18px; } }
 @media (prefers-reduced-motion: reduce) { .card { transition:none; } }
 """
 
 JS = """
-const cards=[...document.querySelectorAll('.card')], V=document.getElementById('viewer'),
-      S=document.getElementById('stage'), I=document.getElementById('big'), T=document.getElementById('cap');
-let k=0;
+const V=document.getElementById('viewer'), S=document.getElementById('stage'), I=document.getElementById('big'),
+      T=document.getElementById('cap');
+let cards=[], k=0;
+function route(){ const id=location.hash.slice(1); let on=document.getElementById('view-'+id);
+  if(!on) on=document.getElementById('view-home');
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v===on));
+  cards=[...on.querySelectorAll('.card[data-full]')];
+  document.title = on.dataset.title; window.scrollTo(0,0); }
 function show(i){ k=(i+cards.length)%cards.length; const c=cards[k];
   I.src=c.dataset.full; I.alt=c.dataset.title; T.innerHTML=c.dataset.title+'<span>'+c.dataset.tag+'</span>';
   S.classList.remove('full'); V.classList.add('open'); document.body.style.overflow='hidden'; }
 function hide(){ V.classList.remove('open'); document.body.style.overflow=''; cards[k].focus(); }
-cards.forEach((c,i)=>{ c.addEventListener('click',()=>show(i));
-  c.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); show(i);} }); });
+document.querySelectorAll('.card[data-full]').forEach(c=>{
+  c.addEventListener('click',()=>show(cards.indexOf(c)));
+  c.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); show(cards.indexOf(c));} }); });
 I.addEventListener('click',e=>{ const r=I.getBoundingClientRect(), fx=(e.clientX-r.left)/r.width, fy=(e.clientY-r.top)/r.height;
   S.classList.toggle('full');
   if(S.classList.contains('full')){ S.scrollLeft=fx*I.naturalWidth-S.clientWidth/2; S.scrollTop=fy*I.naturalHeight-S.clientHeight/2; } });
@@ -110,6 +178,7 @@ document.getElementById('next').onclick=()=>show(k+1);
 document.getElementById('close').onclick=hide;
 document.addEventListener('keydown',e=>{ if(!V.classList.contains('open')) return;
   if(e.key==='Escape') hide(); else if(e.key==='ArrowRight') show(k+1); else if(e.key==='ArrowLeft') show(k-1); });
+window.addEventListener('hashchange',route); route();
 """
 
 
@@ -122,42 +191,63 @@ def _data_uri(path, width, quality):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), im.size
 
 
-def build(out=OUT / "gallery.html", full_px=1800, thumb_px=760):
-    parts = []
-    for name, blurb, sheets in SECTIONS:
-        cards = []
-        for s in sheets:
-            p = OUT / s["file"]
-            if not p.exists():
-                print(f"  gallery: skipping {s['file']} (not rendered)", file=sys.stderr)
+def build(out=OUT / "gallery.html", full_px=1800, thumb_px=760, cover_px=1100):
+    e = html.escape
+    homes, pages = [], []
+    for sr in SERIES:
+        cards, done = [], 0
+        for sh in sr["sheets"]:
+            facts = "<ul>" + "".join(f"<li>{e(f)}</li>" for f in sh["facts"]) + "</ul>"
+            head = (f'<div class="tag">{e(sh["tag"])}</div><h3>{e(sh["title"])}</h3>'
+                    f'<div class="sub">{e(sh["sub"])}</div>')
+            if sh.get("planned"):
+                cards.append(f'<article class="card planned"><div class="ph">{e(sh["tag"])}</div>{head}{facts}</article>')
                 continue
+            p = OUT / sh["file"]
+            if not p.exists():
+                print(f"  gallery: skipping {sh['file']} (not rendered)", file=sys.stderr)
+                continue
+            done += 1
             full, _ = _data_uri(p, full_px, 86)
             thumb, (tw, th) = _data_uri(p, thumb_px, 82)
-            e = html.escape
+            tag = f'{sr["name"]} · {sh["tag"]}'
             cards.append(
-                f'<article class="card" tabindex="0" role="button" aria-label="Open {e(s["title"])}" '
-                f'data-full="{full}" data-title="{e(s["title"])}" data-tag="{e(s["tag"])}">'
-                f'<img src="{thumb}" width="{tw}" height="{th}" alt="{e(s["title"])} map sheet" loading="lazy">'
-                f'<div class="tag">{e(s["tag"])}</div><h3>{e(s["title"])}</h3><div class="sub">{e(s["sub"])}</div>'
-                "<ul>" + "".join(f"<li>{e(f)}</li>" for f in s["facts"]) + "</ul></article>")
-        if cards:
-            parts.append(f"<section><h2>{html.escape(name)}</h2><p>{html.escape(blurb)}</p>"
-                         f'<div class="grid">{"".join(cards)}</div></section>')
+                f'<article class="card" tabindex="0" role="button" aria-label="Open {e(sh["title"])}" '
+                f'data-full="{full}" data-title="{e(sh["title"])}" data-tag="{e(tag)}">'
+                f'<img src="{thumb}" width="{tw}" height="{th}" alt="{e(sh["title"])} map sheet" loading="lazy">'
+                f'{head}{facts}</article>')
+        planned = sum(1 for sh in sr["sheets"] if sh.get("planned"))
+        about = "".join(f'<p class="about">{e(t)}</p>' for t in sr["about"])
+        specs = '<dl class="specs">' + "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in sr["specs"]) + "</dl>"
+        count = f"{done} sheet{'s' if done != 1 else ''}" + (f" · {planned} in progress" if planned else "")
+        cover, (cw, ch) = _data_uri(OUT / sr["cover"], cover_px, 84)
+        homes.append(
+            f'<div class="series"><a class="cover" href="#{sr["id"]}" aria-label="Open the {e(sr["name"])}">'
+            f'<img src="{cover}" width="{cw}" height="{ch}" alt="{e(sr["name"])} cover sheet"></a>'
+            f'<div><h2>{e(sr["name"])}</h2><p class="lede">{e(sr["lede"])}</p>{about}{specs}'
+            f'<p class="count">{count}</p><a class="go" href="#{sr["id"]}">View the series &rarr;</a></div></div>')
+        pages.append(
+            f'<div class="view" id="view-{sr["id"]}" data-title="{e(sr["name"])} · Map Gallery">'
+            f'<div class="page-head"><a class="back" href="#">&larr; All series</a><h1>{e(sr["name"])}</h1>'
+            f'<p class="lede">{e(sr["lede"])}</p>{about}{specs}</div>'
+            f'<section><div class="grid">{"".join(cards)}</div></section></div>')
     doc = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map Gallery</title>
-<meta name="claude:search" content="A gallery of finished map sheets: nautical relief charts of Nova Scotia, Iceland and the Kerguelen Islands, a Mercator chart of the Powell River coast, and a Landsat satellite map of the Okavango Delta. Click a sheet to open it large and zoom to full size; arrow keys move between sheets. Styled like a printed atlas or chart catalogue.">
+<meta name="claude:search" content="A map gallery organised by series: an Island Series of nautical relief charts (Nova Scotia, Iceland, Kerguelen), Coastal Charts (Powell River, British Columbia) and a Delta Series of satellite river maps (Okavango, Yukon; Thames, Seine and Duwamish in progress). The home page shows one cover sheet per series with its description; each series opens a grid of its sheets, which open large and zoom to full size.">
 <style>{CSS}</style></head>
 <body>
+<div class="view" id="view-home" data-title="Map Gallery">
 <header><h1>MAP GALLERY</h1>
-<p>Island relief charts, the Powell River coast and the Okavango Delta from Landsat. Click any sheet to open it;
-click the open sheet to see it at full size, and use the arrow keys to move between sheets.</p></header>
-{"".join(parts)}
+<p>Three series of map sheets, each with its own style. Open a series to see its sheets; click any sheet
+to view it large, click again for full size, and use the arrow keys to move between sheets.</p></header>
+<section>{"".join(homes)}</section></div>
+{"".join(pages)}
 <footer>Elevation: Terrain Tiles (Mapzen, AWS Open Data) from SRTM, GMTED2010, ETOPO1 and national DEMs.
-Place names: GeoNames (CC BY 4.0). Roads: Natural Earth. Lakes and surface water: JRC Global Surface Water
-(EC JRC / Google). Imagery: Landsat 8–9 Collection 2 Level-2, courtesy of the U.S. Geological Survey, via
-Microsoft Planetary Computer. Not for navigation.</footer>
+Place names: GeoNames (CC BY 4.0). Roads and rivers: Natural Earth. Lakes and surface water: JRC Global
+Surface Water (EC JRC / Google). Imagery: Landsat 8–9 Collection 2 Level-2, courtesy of the U.S. Geological
+Survey, and Copernicus Sentinel data, via Microsoft Planetary Computer. Not for navigation.</footer>
 <div id="viewer" role="dialog" aria-modal="true" aria-label="Map viewer">
 <div id="stage"><img id="big" alt=""></div>
 <div id="bar"><div class="t" id="cap"></div><div class="btns">
