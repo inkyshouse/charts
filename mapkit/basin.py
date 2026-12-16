@@ -19,7 +19,8 @@ from . import relief
 
 CACHE = Path(__file__).resolve().parent.parent / "data" / "basin"
 NE_RIVERS = Path(__file__).resolve().parent.parent / "data" / "naturalearth" / "ne_10m_rivers_lake_centerlines.zip"
-VERSION = 2          # bump when the routing method changes, so cached basins are recomputed
+VERSION = 3          # bump when the routing method changes, so cached basins are recomputed
+LAND = Path(__file__).resolve().parent.parent / "data" / "land-50m.geojson"   # Natural Earth land, 1:50m
 D8 = {64: (-1, 0), 128: (-1, 1), 1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1), 32: (-1, -1)}
 
 BASINS = {
@@ -27,7 +28,7 @@ BASINS = {
         name="Thames",
         bbox=(-2.4, 50.95, 1.15, 52.35),
         burn=["Thames", "Severn"],
-        main="Thames",                       # outlet: down the Thames to the sea
+        main="Thames",                       # outlet: down the Thames to the coast (head of the estuary)
         outlet_name="Thames Estuary",
         source_near=(-2.030, 51.694),        # Thames Head, the official source near Kemble
         end_name="the estuary",
@@ -41,10 +42,10 @@ BASINS = {
         name="Seine",
         bbox=(-0.3, 46.6, 6.8, 50.9),
         burn=["Seine", "Marne", "Yonne", "Loire", "Maas", "Schelde", "Sane", "Doubs", "Vienne"],
-        main="Seine",                        # outlet: down the Seine to the sea
+        main="Seine",                        # outlet: down the Seine to the coast (head of the estuary)
         outlet_name="Seine Estuary",
         source_near=(4.716, 47.487),         # Source-Seine, the official source on the Langres plateau
-        end_name="the sea",
+        end_name="the estuary",
         marks=[("Troyes", 4.07, 48.30), ("Montereau", 2.95, 48.385), ("Paris", 2.35, 48.857),
                ("Rouen", 1.09, 49.443)],
         rivers=[("Seine", 3.9, 48.6), ("Marne", 3.6, 49.0), ("Oise", 2.7, 49.45), ("Yonne", 3.45, 47.75),
@@ -206,8 +207,13 @@ def basin(key, log=print):
         k_ = int(np.argmax(np.where(on, acc, -1)))
         # the generalised line strays from the channel near its end: carry on down the flow path to
         # the sea (or the grid edge) so the whole estuary's catchment is counted
-        while tr[k_] >= 0 and e.ravel()[k_] > 0:
+        land = rasterize(((g_, 1) for g_ in gpd.read_file(LAND).to_crs(3857).geometry),
+                         out_shape=(hh, ww), transform=tf).astype(bool).ravel()
+        steps = 0
+        while tr[k_] >= 0 and land[tr[k_]]:
             k_ = int(tr[k_])
+            steps += 1
+        log(f"  {key}: outlet followed {steps} cells down to the coast")
         r0, c0 = divmod(k_, ww)
     else:
         r0, c0 = _snap(acc, burn, tf, *spec["outlet"], w=spec.get("snap", 12))
