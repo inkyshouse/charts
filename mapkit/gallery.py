@@ -251,12 +251,12 @@ def build(out=OUT / "gallery.html", full_px=1800, thumb_px=760, cover_px=1100):
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Map Gallery</title>
-<meta name="claude:search" content="A map gallery organised by series: an Island Series of nautical relief charts (Nova Scotia, Iceland, Kerguelen), Coastal Charts (Powell River, British Columbia) and a Delta Series of satellite river maps (Okavango, Yukon; Thames, Seine and Duwamish in progress). The home page shows one cover sheet per series with its description; each series opens a grid of its sheets, which open large and zoom to full size.">
+<meta name="claude:search" content="A map gallery organised by series: an Island Series of nautical relief charts (Nova Scotia, Iceland, Kerguelen), Coastal Charts (Powell River, British Columbia), a Delta Series of satellite views of deltas and marshes (Okavango, Thames Marshes, Yukon; Duwamish planned) and a Watershed Series of whole river basins in moss tones (Thames, Seine). The home page shows one cover sheet per series with its description; each series opens a grid of its sheets, which open large and zoom to full size.">
 <style>{CSS}</style></head>
 <body>
 <div class="view" id="view-home" data-title="Map Gallery">
 <header><h1>MAP GALLERY</h1>
-<p>Three series of map sheets, each with its own style. Open a series to see its sheets; click any sheet
+<p>Four series of map sheets, each with its own style. Open a series to see its sheets; click any sheet
 to view it large, click again for full size, and use the arrow keys to move between sheets.</p></header>
 <section>{"".join(homes)}</section></div>
 {"".join(pages)}
