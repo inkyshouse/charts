@@ -74,6 +74,7 @@ EXTRA = {
                           ("ellipse", (35.617, 33.083), (5.3, 4.0), 70.0)]),
         frontier="palestine_1943", rivers=["Jordan"],
         frontier_label="Frontier of Palestine, 1943",
+        districts="places/palestine_districts_1947.geojson",
         note=("English names as used by the Mandate government, with Arabic. Town sizes from the 1944 estimates. "
               "Dead Sea at its 1943 level (−392 m); Lake Huleh (drained in the 1950s) restored in outline; "
               "contours below sea level dashed."),
@@ -386,6 +387,19 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
             ax.plot(fx, fy, color=rel.get("frontier_ribbon", "#c9867a"), lw=4.2, alpha=0.45, zorder=4.5,
                     solid_capstyle="round", solid_joinstyle="round")
             ax.plot(fx, fy, color=ink, lw=0.9, linestyle=(0, (7, 2, 1.2, 2)), zorder=4.6)
+    if ex.get("districts"):
+        # subdistrict boundaries: only the shared edges, not the coast or the frontier
+        import geopandas as gpd
+        from shapely.ops import unary_union
+        dg = gpd.read_file(Path(__file__).resolve().parent.parent / ex["districts"])
+        terr = unary_union(list(dg.geometry))
+        inner = unary_union([g.boundary for g in dg.geometry]).difference(terr.boundary.buffer(0.006))
+        for part in getattr(inner, "geoms", [inner]):
+            if part.is_empty or part.geom_type != "LineString" or part.length < 0.01:
+                continue
+            fx, fy = geo.fwd(*np.asarray(part.coords).T)
+            ax.plot(fx, fy, color=paper, lw=2.0, alpha=0.65, zorder=4.4, solid_capstyle="round")
+            ax.plot(fx, fy, color=ink, lw=0.8, alpha=0.9, linestyle=(0, (3.2, 1.4, 0.8, 1.4)), zorder=4.45)
 
     # ---- graticule inside the map
     lon0, lat0, lon1, lat1 = bbox
@@ -840,6 +854,15 @@ def _frontier_legend(fig, W, H, L, ex, rel, ink, font, road_style=None, paper=No
         fig.add_artist(plt.Line2D([x3, x3 + 0.35 / W], [y, y], color=road_style["road_color"], lw=0.95 * 1.6,
                                   transform=fig.transFigure))
         fig.text(x3 + 0.45 / W, y, "Main road, c. 1943", fontsize=6.5, family=font, color=ink, va="center")
+    if ex.get("districts"):
+        y2 = y + 0.22 / H                         # above the frontier row, beside the colour bar
+        fig.add_artist(plt.Line2D([x, x + 0.45 / W], [y2, y2], color=ink, lw=0.55, alpha=0.85,
+                                  linestyle=(0, (3.2, 1.4, 0.8, 1.4)), transform=fig.transFigure))
+        fig.text(x + 0.55 / W, y2, "Subdistrict boundary, 1947 (approx. ±2 km)", fontsize=6.5, family=font, color=ink, va="center")
+        fig.add_artist(plt.Line2D([x + 2.6 / W + 0.17 / W], [y2], marker="*", ms=7, mfc=ink, mec=paper, mew=0.5,
+                                  transform=fig.transFigure))
+        fig.text(x + 2.6 / W + 0.45 / W, y2, "Subdistrict capital",
+                 fontsize=6.5, family=font, color=ink, va="center")
 
 
 def _scale(fig, W, H, Rm, per_in, ink, paper, font, miles="nautical"):

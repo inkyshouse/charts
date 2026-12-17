@@ -100,7 +100,7 @@ def resolve(sheet, bbox):
                 pop = extra["pop1944"]
             out.append(dict(cat=cat, name=label, ar=extra.get("ar"), period_pop=extra.get("pop1944"),
                             priority=extra.get("priority"), side=extra.get("side"),
-                            outside=extra.get("outside", False),
+                            outside=extra.get("outside", False), capital=extra.get("capital", False),
                             lon=float(r.lon), lat=float(r.lat), fcode=r.fcode, pop=pop,
                             elev=float(r.elev) if r.elev == r.elev else None, rank=rank))
     seas = [dict(cat="seas", name=e[0], lon=e[1], lat=e[2], ar=e[3] if len(e) > 3 else None, fcode="SEA",
@@ -241,7 +241,9 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
             x, y = (float(v) for v in merc(p["lon"], p["lat"]))
             pop = p.get("period_pop") or 0
             r = town_radius(pop) if pop else 1.7
-            if pop:
+            if pop and p.get("capital"):           # a subdistrict capital: a star, sized like the circles
+                ax.plot(x, y, "*", ms=2 * r * 1.55 + 2.0, mfc=ink, mec=paper, mew=0.6, zorder=9)
+            elif pop:
                 ax.plot(x, y, "o", ms=2 * r, mfc=ink, mec=paper, mew=0.6, zorder=9)
             else:
                 ax.plot(x, y, "o", ms=2 * r, mfc=paper, mec=ink, mew=0.7, zorder=9)

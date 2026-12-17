@@ -148,7 +148,8 @@
    "name": "Jerusalem",
    "label": "Jerusalem",
    "ar": "القدس",
-   "pop1944": 157100
+   "pop1944": 157100,
+   "capital": true
   },
   {
    "name": "Tel Aviv",
@@ -162,31 +163,36 @@
    "label": "Jaffa",
    "ar": "يافا",
    "pop1944": 94300,
-   "side": "left"
+   "side": "left",
+   "capital": true
   },
   {
    "name": "Haifa",
    "label": "Haifa",
    "ar": "حيفا",
-   "pop1944": 128800
+   "pop1944": 128800,
+   "capital": true
   },
   {
    "name": "Gaza",
    "label": "Gaza",
    "ar": "غزة",
-   "pop1944": 34200
+   "pop1944": 34200,
+   "capital": true
   },
   {
    "name": "Nablus",
    "label": "Nablus",
    "ar": "نابلس",
-   "pop1944": 23300
+   "pop1944": 23300,
+   "capital": true
   },
   {
    "name": "Hebron",
    "label": "Hebron",
    "ar": "الخليل",
-   "pop1944": 24600
+   "pop1944": 24600,
+   "capital": true
   },
   {
    "name": "Lod",
@@ -200,31 +206,36 @@
    "label": "Ramle",
    "ar": "الرملة",
    "pop1944": 15200,
-   "side": "right"
+   "side": "right",
+   "capital": true
   },
   {
    "name": "Acre",
    "label": "Acre",
    "ar": "عكا",
-   "pop1944": 12400
+   "pop1944": 12400,
+   "capital": true
   },
   {
    "name": "Nazareth",
    "label": "Nazareth",
    "ar": "الناصرة",
-   "pop1944": 14200
+   "pop1944": 14200,
+   "capital": true
   },
   {
    "name": "Safed",
    "label": "Safad",
    "ar": "صفد",
-   "pop1944": 11900
+   "pop1944": 11900,
+   "capital": true
   },
   {
    "name": "Tiberias",
    "label": "Tiberias",
    "ar": "طبريا",
-   "pop1944": 11300
+   "pop1944": 11300,
+   "capital": true
   },
   {
    "name": "Ashkelon",
@@ -246,7 +257,8 @@
    "name": "Beersheba",
    "label": "Beersheba",
    "ar": "بئر السبع",
-   "pop1944": 5600
+   "pop1944": 5600,
+   "capital": true
   },
   {
    "name": "Bethlehem",
@@ -258,13 +270,15 @@
    "name": "Tulkarm",
    "label": "Tulkarm",
    "ar": "طولكرم",
-   "pop1944": 8100
+   "pop1944": 8100,
+   "capital": true
   },
   {
    "name": "Beit She'an",
    "label": "Beisan",
    "ar": "بيسان",
-   "pop1944": 5200
+   "pop1944": 5200,
+   "capital": true
   },
   {
    "name": "Petah Tikva",
@@ -290,13 +304,15 @@
    "name": "Jenin",
    "label": "Jenin",
    "ar": "جنين",
-   "pop1944": 4000
+   "pop1944": 4000,
+   "capital": true
   },
   {
    "name": "Ramallah",
    "label": "Ramallah",
    "ar": "رام الله",
-   "pop1944": 5100
+   "pop1944": 5100,
+   "capital": true
   },
   {
    "name": "Jericho",
