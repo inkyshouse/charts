@@ -55,31 +55,47 @@ SERIES = [
                  "BC Ferries routes and the Savary water taxi"]),
          ]),
     dict(id="delta-series", name="Delta Series", cover="delta-okavango-delta.png",
-         lede="Rivers seen from orbit: where they spread, end and meet the sea.",
-         about=["Real satellite imagery rather than drawn relief. Each sheet is a cloud-free mosaic built "
-                "from many Landsat or Sentinel scenes, shown in the band combination that best tells that "
-                "river's story: shortwave infrared for the Okavango's hidden swamp, natural colour or "
-                "thermal for others.",
-                "Under each map runs the river's long profile from its farthest source to its end, beside "
-                "a map of the whole watershed traced from elevation, with its area and length. The "
-                "Okavango is the odd one out: it never reaches the sea, ending instead in the Kalahari "
+         lede="Where rivers spread out, end and meet the sea, seen from orbit.",
+         about=["Close satellite views of deltas, estuaries and marshlands. Each sheet uses the imagery and "
+                "band combination that best shows that place: a shortwave-infrared mosaic for the "
+                "Okavango's hidden swamp, colour infrared for the Yukon's channels, and a single 10 m "
+                "Sentinel-2 scene caught at low water for the Thames marshes.",
+                "The Okavango is the odd one out: it never reaches the sea, ending instead in the Kalahari "
                 "sand."],
-         specs=[("Imagery", "Landsat 8–9 and Sentinel-1/2 via Microsoft Planetary Computer"),
-                ("Watersheds", "Traced from elevation with the main rivers burned in"),
-                ("Lettering", "River names set along their channels"),
+         specs=[("Imagery", "Landsat 8–9 and Sentinel-2 via Microsoft Planetary Computer"),
+                ("Detail", "10–30 m per pixel"),
+                ("Lettering", "Channel names set along their courses"),
                 ("Scale", "Statute miles and kilometres")],
          sheets=[
             dict(file="delta-okavango-delta.png", title="Okavango Delta", sub="Botswana", tag="Sheet 1",
                  facts=["Landsat shortwave infrared, flood peak 2025", "Watershed 231,000 km², 1,440 km to Maun"]),
+            dict(file="marsh-thames-marshes.png", title="Thames Marshes", sub="Gravesend to the sea, at low water",
+                 tag="Sheet 2", facts=["One Sentinel-2 scene at 10 m, 7 July 2023",
+                                       "Hoo Peninsula, Medway saltings, Canvey and Sheppey"]),
             dict(file="delta-yukon-delta.png", title="Yukon Delta", sub="Alaska", tag="Draft",
                  facts=["Landsat colour infrared, summers 2019–2025", "Band style still to be chosen"]),
-            dict(file="watershed-thames.png", title="Thames", sub="The whole watershed", tag="Watershed",
-                 facts=["Moss tones from peak-season Sentinel-2 NDVI, 2023–2025",
-                        "12,826 km², 260 km from Thames Head to the estuary"]),
-            dict(planned=True, title="Seine", sub="France", tag="In progress",
-                 facts=["Watershed 72,700 km² to the estuary, 619 km from Source-Seine"]),
             dict(planned=True, title="Duwamish", sub="Seattle, before the Ballard Locks", tag="Planned",
                  facts=["Reconstructed from historical aerial photos and plats"]),
+         ]),
+    dict(id="watershed-series", name="Watershed Series", cover="watershed-thames.png",
+         lede="Whole river basins, from the farthest source to the sea.",
+         about=["Each sheet shows an entire watershed, traced from elevation, with every stream draining more "
+                "than 30 km² drawn wider as it gathers water. The ground is shaded in seven moss tones by how "
+                "much leaf it carries at the peak of the growing season, from Sentinel-2 infrared, so towns "
+                "read pale and woods dark. Outside the divide the land fades to paper, so the basin stands "
+                "as one shape.",
+                "Each basin runs through its estuary to the sea, and under the map is the main river's long "
+                "profile with the tidal reach marked."],
+         specs=[("Shading", "Peak-season NDVI, Sentinel-2, Apr–Sep 2023–2025"),
+                ("Palette", "Seven moss tones with fixed class edges across the series"),
+                ("Watersheds", "Traced from elevation with the main rivers burned in"),
+                ("Projection", "Each country's national grid")],
+         sheets=[
+            dict(file="watershed-thames.png", title="Thames", sub="England", tag="Sheet 1",
+                 facts=["15,247 km² including the estuary and the Medway",
+                        "307 km from Thames Head to the sea"]),
+            dict(file="watershed-seine.png", title="Seine", sub="France", tag="Sheet 2",
+                 facts=["76,293 km² to Le Havre, with the Risle", "678 km from Source-Seine to the sea"]),
          ]),
 ]
 
