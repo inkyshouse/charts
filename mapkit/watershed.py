@@ -41,29 +41,33 @@ FONT = "Liberation Serif"
 
 SHEETS = {
     "thames": dict(
-        crs=27700, title="THE THAMES", sub="The whole watershed, from Thames Head to the estuary",
+        crs=27700, title="THE THAMES", sub="The whole watershed, from Thames Head through the estuary to the sea",
         tag="Delta Series · Watershed", proj="British National Grid (transverse Mercator)",
-        towns=[("London", -0.118, 51.509, 3), ("Oxford", -1.257, 51.752, 2), ("Reading", -0.973, 51.454, 2),
+        towns=[("Maidstone", 0.522, 51.272, 1), ("Southend", 0.714, 51.538, 1), ("Chatham", 0.529, 51.380, 1),
+               ("Gravesend", 0.370, 51.443, 1), ("Tonbridge", 0.274, 51.195, 1),
+               ("London", -0.118, 51.509, 3), ("Oxford", -1.257, 51.752, 2), ("Reading", -0.973, 51.454, 2),
                ("Swindon", -1.780, 51.560, 2), ("Luton", -0.420, 51.879, 2), ("Guildford", -0.571, 51.236, 1),
                ("High Wycombe", -0.749, 51.629, 1), ("Basingstoke", -1.087, 51.266, 1),
                ("Newbury", -1.323, 51.401, 1), ("Banbury", -1.340, 52.063, 1), ("Cirencester", -1.968, 51.718, 1),
                ("Aylesbury", -0.813, 51.816, 1), ("Watford", -0.396, 51.656, 1), ("Crawley", -0.187, 51.109, 1),
                ("Windsor", -0.604, 51.483, 1), ("Abingdon", -1.283, 51.671, 1), ("Henley", -0.903, 51.536, 1),
                ("Dorking", -0.330, 51.232, 1), ("Hertford", -0.078, 51.796, 1)],
-        rivers=[("Thames", -1.55, 51.68), ("Thames", -0.75, 51.50), ("Kennet", -1.35, 51.42),
+        rivers=[("Medway", 0.40, 51.215), ("Darent", 0.20, 51.36),
+                ("Thames", -1.55, 51.68), ("Thames", -0.75, 51.50), ("Kennet", -1.35, 51.42),
                 ("Cherwell", -1.30, 52.00), ("Lea", -0.03, 51.72), ("Wey", -0.58, 51.30),
                 ("Thame", -0.98, 51.74), ("Windrush", -1.60, 51.82), ("Evenlode", -1.48, 51.88),
                 ("Mole", -0.33, 51.30), ("Colne", -0.47, 51.62), ("Ock", -1.45, 51.62)],
     ),
     "seine": dict(
-        crs=2154, title="LA SEINE", sub="The whole watershed, from Source-Seine to the estuary",
+        crs=2154, title="LA SEINE", sub="Le bassin entier, de Source-Seine à l’estuaire du Havre",
         tag="Delta Series · Watershed", proj="Lambert-93 (conformal conic)",
-        towns=[("Paris", 2.352, 48.857, 3), ("Rouen", 1.099, 49.443, 2), ("Reims", 4.032, 49.258, 2),
+        towns=[("Le Havre", 0.107, 49.494, 2), ("Honfleur", 0.233, 49.419, 1),
+               ("Paris", 2.352, 48.857, 3), ("Rouen", 1.099, 49.443, 2), ("Reims", 4.032, 49.258, 2),
                ("Troyes", 4.074, 48.297, 2), ("Amiens", 2.296, 49.894, 2), ("Orléans", 1.909, 47.903, 1),
                ("Chartres", 1.489, 48.446, 1), ("Auxerre", 3.570, 47.798, 1), ("Châlons", 4.363, 48.957, 1),
                ("Compiègne", 2.826, 49.418, 1), ("Évreux", 1.151, 49.024, 1), ("Meaux", 2.878, 48.960, 1),
                ("Saint-Quentin", 3.287, 49.847, 1), ("Sens", 3.283, 48.197, 1), ("Dijon", 5.041, 47.322, 1)],
-        rivers=[("Seine", 3.9, 48.6), ("Seine", 1.6, 49.15), ("Marne", 3.6, 49.0), ("Oise", 2.7, 49.45),
+        rivers=[("Risle", 0.62, 49.15), ("Seine", 3.9, 48.6), ("Seine", 1.6, 49.15), ("Marne", 3.6, 49.0), ("Oise", 2.7, 49.45),
                 ("Yonne", 3.45, 47.75), ("Aube", 4.4, 48.4), ("Eure", 1.4, 48.75), ("Aisne", 3.6, 49.4),
                 ("Loing", 2.8, 48.1)],
     ),
@@ -309,6 +313,12 @@ def _bottom(fig, W, H, L, R, BOT, b, sp, s, per_in):
     ax = fig.add_axes([px0 / W, (BOT - 3.30) / H, (px1 - px0) / W, 2.45 / H])
     km, m = np.asarray(b["profile"]["km"]), np.asarray(b["profile"]["m"])
     ax.fill_between(km, 0, m, color=MOSS[2], lw=0)
+    ok = b.get("outlet_km")
+    if ok and ok < km[-1] - 1:              # the tidal reach, out to the sea
+        top_ = max(m) * 1.25
+        ax.axvspan(ok, km[-1], color=WATER, alpha=0.22, lw=0)
+        ax.text((ok + km[-1]) / 2, top_ * 0.5, "tidal\nestuary", fontsize=8 * s, family=FONT, style="italic",
+                color=WATER_EDGE, ha="center", va="center")
     ax.plot(km, m, color=MOSS[-1], lw=1.2 * s)
     ax.set_xlim(0, km[-1])
     ax.set_ylim(0, max(m) * 1.25)
@@ -323,7 +333,7 @@ def _bottom(fig, W, H, L, R, BOT, b, sp, s, per_in):
     ax.set_facecolor(PAPER)
     ax.set_xlabel("km from the source", fontsize=8.5 * s, family=FONT, color=SOFT)
     ax.set_ylabel("metres", fontsize=8.5 * s, family=FONT, color=SOFT)
-    ax.set_title(f"THE {b['name'].upper()} FROM SOURCE TO ESTUARY", fontsize=10 * s, family=FONT,
+    ax.set_title(f"THE {b['name'].upper()} FROM SOURCE TO THE SEA", fontsize=10 * s, family=FONT,
                  weight="bold", color=INK, loc="left")
     for name, k, *_ in b["marks"]:
         y = float(np.interp(k, km, m))
@@ -338,7 +348,7 @@ def _bottom(fig, W, H, L, R, BOT, b, sp, s, per_in):
     rows = [("Watershed area", f"{b['area_km2']:,.0f} km²  ({b['area_km2'] / 2.58999:,.0f} sq mi)"),
             ("Main river traced", f"{b['length_km']:,.0f} km  ({b['length_km'] / 1.609:,.0f} mi), source to "
                                   f"{b.get('end_name') or 'outlet'}"),
-            ("Farthest source", f"{b['longest_km']:,.0f} km from the outlet"),
+            ("Farthest source", f"{b['longest_km']:,.0f} km to the head of the estuary"),
             ("Source height", f"{b['source_m']:,.0f} m")]
     fig.text(fx / W, top / H, "THE WATERSHED", fontsize=10 * s, family=FONT, weight="bold", color=INK, va="top")
     y = top - 0.45

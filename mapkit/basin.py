@@ -19,7 +19,7 @@ from . import relief
 
 CACHE = Path(__file__).resolve().parent.parent / "data" / "basin"
 NE_RIVERS = Path(__file__).resolve().parent.parent / "data" / "naturalearth" / "ne_10m_rivers_lake_centerlines.zip"
-VERSION = 3          # bump when the routing method changes, so cached basins are recomputed
+VERSION = 5          # bump when the routing method changes, so cached basins are recomputed
 LAND = Path(__file__).resolve().parent.parent / "data" / "land-50m.geojson"   # Natural Earth land, 1:50m
 D8 = {64: (-1, 0), 128: (-1, 1), 1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1), 32: (-1, -1)}
 
@@ -29,11 +29,19 @@ BASINS = {
         bbox=(-2.4, 50.95, 1.15, 52.35),
         stream_km2=30.0, burn=["Thames", "Severn"],
         main="Thames",                       # outlet: down the Thames to the coast (head of the estuary)
+        # ...then on through the estuary to the sea: everything draining into the tidal water between
+        # Dagenham and the Shoeburyness-Sheerness line (the Medway, Darent and the marshes) is counted
+        # the Medway is missing from Natural Earth: its course from the Weald to its own estuary
+        burn_lines=[("Medway", [(0.06, 51.13), (0.27, 51.195), (0.43, 51.225), (0.52, 51.27), (0.48, 51.31),
+                                (0.50, 51.385), (0.56, 51.41), (0.66, 51.43), (0.74, 51.445)])],
+        estuary=dict(poly=[(0.10, 51.53), (0.45, 51.535), (0.62, 51.55), (0.80, 51.545), (0.80, 51.42),
+                           (0.66, 51.37), (0.47, 51.35), (0.30, 51.42), (0.10, 51.44)]),
+        onward=[(0.137, 51.50), (0.20, 51.48), (0.37, 51.45), (0.48, 51.47), (0.60, 51.50), (0.79, 51.49)],
         outlet_name="Thames Estuary",
         source_near=(-2.030, 51.694),        # Thames Head, the official source near Kemble
-        end_name="the estuary",
+        end_name="the sea",
         marks=[("Oxford", -1.257, 51.75), ("Reading", -0.97, 51.46), ("Teddington", -0.325, 51.425),
-               ("London Bridge", -0.088, 51.508)],
+               ("London Bridge", -0.088, 51.508), ("Gravesend", 0.37, 51.443), ("Southend", 0.71, 51.535)],
         rivers=[("Thames", -1.55, 51.66), ("Kennet", -1.35, 51.42), ("Cherwell", -1.30, 52.02),
                 ("Lea", -0.02, 51.80), ("Medway", 0.45, 51.20)],
         countries=[("ENGLAND", -1.9, 52.15), ("WALES", -2.3, 51.9)],
@@ -43,11 +51,15 @@ BASINS = {
         bbox=(-0.3, 46.6, 6.8, 50.9),
         stream_km2=30.0, burn=["Seine", "Marne", "Yonne", "Loire", "Maas", "Schelde", "Sane", "Doubs", "Vienne"],
         main="Seine",                        # outlet: down the Seine to the coast (head of the estuary)
+        estuary=dict(poly=[(0.10, 49.50), (0.30, 49.50), (0.50, 49.52), (0.75, 49.565), (0.95, 49.47),
+                           (0.80, 49.40), (0.45, 49.41), (0.25, 49.40), (0.10, 49.42)]),   # to Le Havre, with the Risle
+        onward=[(0.872, 49.44), (0.80, 49.50), (0.73, 49.53), (0.60, 49.49), (0.47, 49.47), (0.30, 49.45),
+                (0.14, 49.46)],
         outlet_name="Seine Estuary",
         source_near=(4.716, 47.487),         # Source-Seine, the official source on the Langres plateau
-        end_name="the estuary",
+        end_name="the sea",
         marks=[("Troyes", 4.07, 48.30), ("Montereau", 2.95, 48.385), ("Paris", 2.35, 48.857),
-               ("Rouen", 1.09, 49.443)],
+               ("Rouen", 1.09, 49.443), ("Le Havre", 0.107, 49.494)],
         rivers=[("Seine", 3.9, 48.6), ("Marne", 3.6, 49.0), ("Oise", 2.7, 49.45), ("Yonne", 3.45, 47.75),
                 ("Aube", 4.55, 48.45), ("Eure", 1.30, 48.75)],
         countries=[("FRANCE", 1.3, 47.4), ("BELGIUM", 4.8, 50.25)],
@@ -82,7 +94,7 @@ def _geod():
     return Geod(ellps="WGS84")
 
 
-def _route(e, ext, burn_names, depth=40.0):
+def _route(e, ext, burn_names, depth=40.0, extra_lines=()):
     import rasterio
     import geopandas as gpd
     from rasterio.features import rasterize
@@ -95,6 +107,10 @@ def _route(e, ext, burn_names, depth=40.0):
     tf = from_bounds(xmin, ymin, xmax, ymax, ww, hh)
     rv = gpd.read_file(f"zip://{NE_RIVERS}")
     rv = rv[rv.name.isin(burn_names)].to_crs(3857)
+    if extra_lines:          # rivers Natural Earth leaves out, given as lon/lat lines source -> mouth
+        from shapely.geometry import LineString
+        add = gpd.GeoSeries([LineString(l) for l in extra_lines], crs=4326).to_crs(3857)
+        rv = gpd.GeoDataFrame(geometry=list(rv.geometry) + list(add), crs=3857)
     burn = rasterize(((g, 1) for g in rv.geometry), out_shape=(hh, ww), transform=tf,
                      all_touched=True).astype(bool)
     # burn each river so its bed only ever falls downstream: a generalised line that strays over a
@@ -149,8 +165,8 @@ def _upstream(tr, start):
     lo = np.searchsorted(dst, np.arange(n))
     hi = np.searchsorted(dst, np.arange(n), side="right")
     seen = np.zeros(n, bool)
-    seen[start] = True
-    stack = [start]
+    stack = [int(v) for v in np.atleast_1d(start)]
+    seen[stack] = True
     while stack:
         k = stack.pop()
         for u in src[lo[k]:hi[k]]:
@@ -193,7 +209,8 @@ def basin(key, log=print):
     e = e.astype(np.float64)
     xmin, xmax, ymin, ymax = ext
     hh, ww = e.shape
-    fdir, acc, burn, tf = _route(e, ext, spec["burn"], spec.get("burn_depth", 40.0))
+    fdir, acc, burn, tf = _route(e, ext, spec["burn"], spec.get("burn_depth", 40.0),
+                                 [l for _, l in spec.get("burn_lines", [])])
     tr = _downstream(fdir)
     if spec.get("main"):     # outlet: the cell on the main river's own line that drains the most
         import geopandas as gpd
@@ -218,13 +235,34 @@ def basin(key, log=print):
     else:
         r0, c0 = _snap(acc, burn, tf, *spec["outlet"], w=spec.get("snap", 12))
     catch = _upstream(tr, r0 * ww + c0).reshape(hh, ww)
+    sea = None
+    if spec.get("estuary"):
+        import geopandas as gpd
+        from rasterio.features import rasterize
+        land2 = rasterize(((g_, 1) for g_ in gpd.read_file(LAND).to_crs(3857).geometry),
+                          out_shape=(hh, ww), transform=tf).astype(bool)
+        from shapely.geometry import Polygon
+        ring = np.asarray(spec["estuary"]["poly"], float)
+        ex, ey = relief.merc(ring[:, 0], ring[:, 1])
+        inpoly = rasterize([(Polygon(np.column_stack([ex, ey])), 1)], out_shape=(hh, ww),
+                           transform=tf).astype(bool)
+        # tidal water: at or below sea level in the elevation data, inside the estuary outline
+        tidal = inpoly & (e <= 0.5)
+        extra = _upstream(tr, np.flatnonzero(tidal.ravel())).reshape(hh, ww) & (land2 | tidal)
+        before = int(catch.sum())
+        catch = catch | extra
+        sea = tidal | ~land2
+        log(f"  {key}: estuary adds {int(catch.sum()) - before} cells")
+    # land wholly enclosed by the catchment drains into it (an enclosed gap is a pit in the elevation)
+    from scipy.ndimage import binary_fill_holes
+    catch = binary_fill_holes(catch)
     # true cell areas and step lengths (the grid is Web Mercator)
     rows = np.arange(hh)
     _, lat_r = relief.inv_merc(np.zeros(hh), ymax - (rows + 0.5) * (ymax - ymin) / hh)
     k = np.cos(np.radians(lat_r))
     cw, chh = (xmax - xmin) / ww, (ymax - ymin) / hh
     cell_km2 = (cw * chh * k ** 2 / 1e6)[:, None] * np.ones((1, ww))
-    area = float((catch * cell_km2).sum())
+    area = float((((catch & ~sea) if sea is not None else catch) * cell_km2).sum())
     dry_area, dry = 0.0, np.zeros_like(catch)
     if spec.get("dry"):
         rd, cd = _snap(acc, catch, tf, *spec["dry"][1], w=25)
@@ -283,6 +321,8 @@ def basin(key, log=print):
         rr = np.clip(rr.astype(int), 0, hh - 1)
         cc = np.clip(cc.astype(int), 0, ww - 1)
         oe = uniform_filter1d(es[rr, cc], 7, mode="nearest")
+        if spec.get("estuary"):
+            oe = np.maximum(oe, 0.0)             # tidal water: sea level, not the channel bed
         od = pd[-1] + np.r_[0, np.cumsum(g.inv(dl[:-1], db[:-1], dl[1:], db[1:])[2] / 1000.0)]
         plon, plat = np.r_[plon, dl], np.r_[plat, db]
         pe, pd = np.r_[pe, oe], np.r_[pd, od]
@@ -310,6 +350,8 @@ def basin(key, log=print):
     thresh = float(spec.get("stream_km2", 2500.0))
     up_km2 = acc * cell_km2      # approximate: cells of similar size across the basin
     big = catch & (up_km2 >= thresh)
+    if sea is not None:
+        big &= ~sea                  # no traced "streams" across open tidal water
     heads = np.flatnonzero(big.ravel())
     lines = []
     used = np.zeros(hh * ww, bool)
@@ -320,7 +362,7 @@ def basin(key, log=print):
         used[h] = True
         while True:
             t = tr[p[-1]]
-            if t < 0 or not catch.ravel()[t]:
+            if t < 0 or not catch.ravel()[t] or (sea is not None and sea.ravel()[t]):
                 break
             p.append(int(t))
             if used[t]:
