@@ -335,7 +335,8 @@ def _branches(ax, branches, wetness, geo, ext, per_in, font, keep=None):
     return boxes
 
 
-def _text_along(ax, xy, text, size, font, gap=2.0, where=0.5, spacing=0.6, avoid=()):
+def _text_along(ax, xy, text, size, font, gap=2.0, where=0.5, spacing=0.6, avoid=(), color="#e6f7ff",
+                halo_color="#10222b", halo_w=2.2):
     """Set `text` letter by letter along a polyline (data coords), upright for reading and `gap` points off
     the line. The lettering follows a smoothed copy of the channel (a label must not mimic every wiggle)
     and sits on the calmest stretch near fraction `where` of the line. Returns the letters' boxes."""
@@ -397,10 +398,10 @@ def _text_along(ax, xy, text, size, font, gap=2.0, where=0.5, spacing=0.6, avoid
         return []
     inv = ax.transData.inverted()
     boxes = []
-    halo = [pe.withStroke(linewidth=2.2, foreground="#10222b", alpha=0.85)]
+    halo = [pe.withStroke(linewidth=halo_w, foreground=halo_color, alpha=0.85)]
     for ch, cx, cy, ang, cw in lay:
         if ch != " ":
-            t = ax.text(*inv.transform((cx, cy)), ch, fontproperties=fp, color="#e6f7ff",
+            t = ax.text(*inv.transform((cx, cy)), ch, fontproperties=fp, color=color,
                         rotation=np.degrees(ang), rotation_mode="anchor", ha="center", va="baseline",
                         zorder=8, path_effects=halo)
             boxes.append(t.get_window_extent(r))

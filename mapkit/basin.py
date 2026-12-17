@@ -27,7 +27,7 @@ BASINS = {
     "thames": dict(
         name="Thames",
         bbox=(-2.4, 50.95, 1.15, 52.35),
-        burn=["Thames", "Severn"],
+        stream_km2=30.0, burn=["Thames", "Severn"],
         main="Thames",                       # outlet: down the Thames to the coast (head of the estuary)
         outlet_name="Thames Estuary",
         source_near=(-2.030, 51.694),        # Thames Head, the official source near Kemble
@@ -41,7 +41,7 @@ BASINS = {
     "seine": dict(
         name="Seine",
         bbox=(-0.3, 46.6, 6.8, 50.9),
-        burn=["Seine", "Marne", "Yonne", "Loire", "Maas", "Schelde", "Sane", "Doubs", "Vienne"],
+        stream_km2=30.0, burn=["Seine", "Marne", "Yonne", "Loire", "Maas", "Schelde", "Sane", "Doubs", "Vienne"],
         main="Seine",                        # outlet: down the Seine to the coast (head of the estuary)
         outlet_name="Seine Estuary",
         source_near=(4.716, 47.487),         # Source-Seine, the official source on the Langres plateau
@@ -307,7 +307,7 @@ def basin(key, log=print):
         return mapping(u)
 
     # streams for the overview map: every cell draining more than ~2,500 km², traced downstream
-    thresh = 2500.0
+    thresh = float(spec.get("stream_km2", 2500.0))
     up_km2 = acc * cell_km2      # approximate: cells of similar size across the basin
     big = catch & (up_km2 >= thresh)
     heads = np.flatnonzero(big.ravel())
@@ -332,7 +332,8 @@ def basin(key, log=print):
         x, y = tf * (cc + 0.5, rr + 0.5)
         lo, la = relief.inv_merc(x, y)
         lines.append(dict(lonlat=np.round(np.column_stack([lo, la]), 4).tolist(),
-                          km2=float(up_km2.ravel()[p[-1]]), dry=bool(dry.ravel()[p[0]])))
+                          km2=float(up_km2.ravel()[p[-1]]), dry=bool(dry.ravel()[p[0]]),
+                          a=np.round(up_km2.ravel()[p], 1).tolist()))
     out = dict(
         name=spec["name"], area_km2=area, dry_area_km2=dry_area, dry_name=(spec.get("dry") or [None])[0],
         outlet_name=spec["outlet_name"], end_name=spec.get("end_name"), outlet_km=outlet_km,

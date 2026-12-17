@@ -157,3 +157,52 @@ def jrc_occurrence(bbox, crs, ext, shape, log=print):
         out = np.maximum(out, a)
     log(f"  JRC Global Surface Water: {len(items)} tile(s)")
     return out
+
+
+def sentinel2_greenest(bbox, crs, ext, shape, months=(4, 5, 6, 7, 8, 9), years=(2023, 2025), max_cloud=25,
+                       per_cell=10, workers=4, log=print):
+    """Peak-of-season NDVI: for every pixel, the highest clear-sky NDVI seen across the growing season.
+
+    A median of summer scenes mixes fields harvested on different dates, which shows up as tile
+    seams; the greenest observation is the same idea as "how much leaf can this ground carry" and
+    is seam-free. Returns (ndvi, n_clear, items)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from rasterio.enums import Resampling
+    from rasterio.transform import from_bounds
+    items = search("sentinel-2-l2a", bbox, f"{years[0]}-01-01/{years[1]}-12-31", months,
+                   {"eo:cloud_cover": {"lt": max_cloud}}, sortkey=lambda f: f["properties"]["eo:cloud_cover"])
+    use = pick(items, bbox, per_cell=per_cell)
+    log(f"  Sentinel-2 greenest pixel: {len(items)} scenes found, {len(use)} used")
+    xmin, xmax, ymin, ymax = ext
+    h, w = shape
+    tf = from_bounds(xmin, ymin, xmax, ymax, w, h)
+    dst = crs.to_wkt()
+    best = np.full((h, w), -1.0, np.float32)
+    n = np.zeros((h, w), np.uint16)
+
+    def one(it):
+        try:
+            tok = token("sentinel-2-l2a")
+            m = _warp(it["assets"]["SCL"], tok, dst, tf, shape, Resampling.nearest)
+            bad = np.isin(m, S2_BAD) | (m == 0)
+            if bad.all():
+                return None
+            r = _warp(it["assets"]["B04"], tok, dst, tf, shape, Resampling.average).astype(np.float32)
+            nir = _warp(it["assets"]["B08"], tok, dst, tf, shape, Resampling.average).astype(np.float32)
+            ok = ~bad & (r > 0) & (nir > 0)
+            r, nir = (r - 1000) / 10000, (nir - 1000) / 10000
+            nd = np.where(ok, (nir - r) / np.maximum(nir + r, 1e-4), np.nan)
+            return nd
+        except Exception as e:
+            log(f"    skip {it['id']}: {e}")
+            return None
+
+    with ThreadPoolExecutor(workers) as ex:
+        for nd in ex.map(one, use):
+            if nd is None:
+                continue
+            ok = np.isfinite(nd)
+            n += ok
+            np.fmax(best, np.where(ok, nd, -1.0), out=best)
+    best[n == 0] = np.nan
+    return best, n, use
