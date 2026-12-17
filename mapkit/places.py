@@ -13,6 +13,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from matplotlib import patheffects as pe
 from matplotlib.transforms import Bbox
@@ -188,6 +189,11 @@ class Placer:
         return None
 
 
+# a five-pointed star of outer radius R covers 5·R·(0.382R)·sin 36° = 1.12 R²; scaling its size by this
+# gives it the same area as the circle of the same population, so stars and circles share one scale
+STAR_K = (np.pi / 1.1226) ** 0.5
+
+
 def town_radius(pop):
     """Marker radius (points) for a town of `pop`: grows with the square root, so area tracks population
     above a legible minimum."""
@@ -242,7 +248,7 @@ def draw_places(fig, ax, places, land, ext, merc, obstacles, font, ink, paper, w
             pop = p.get("period_pop") or 0
             r = town_radius(pop) if pop else 1.7
             if pop and p.get("capital"):           # a subdistrict capital: a star, sized like the circles
-                ax.plot(x, y, "*", ms=2 * r * 1.55 + 2.0, mfc=ink, mec=paper, mew=0.6, zorder=9)
+                ax.plot(x, y, "*", ms=2 * r * STAR_K, mfc=ink, mec=paper, mew=0.6, zorder=9)
             elif pop:
                 ax.plot(x, y, "o", ms=2 * r, mfc=ink, mec=paper, mew=0.6, zorder=9)
             else:

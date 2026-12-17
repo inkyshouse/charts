@@ -75,6 +75,7 @@ EXTRA = {
         frontier="palestine_1943", rivers=["Jordan"],
         frontier_label="Frontier of Palestine, 1943",
         districts="places/palestine_districts_1947.geojson",
+        district_lines="places/palestine_district_lines_1947.geojson",
         note=("English names as used by the Mandate government, with Arabic. Town sizes from the 1944 estimates. "
               "Dead Sea at its 1943 level (−392 m); Lake Huleh (drained in the 1950s) restored in outline; "
               "contours below sea level dashed."),
@@ -390,16 +391,18 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
     if ex.get("districts"):
         # subdistrict boundaries: only the shared edges, not the coast or the frontier
         import geopandas as gpd
-        from shapely.ops import unary_union
-        dg = gpd.read_file(Path(__file__).resolve().parent.parent / ex["districts"])
-        terr = unary_union(list(dg.geometry))
-        inner = unary_union([g.boundary for g in dg.geometry]).difference(terr.boundary.buffer(0.006))
-        for part in getattr(inner, "geoms", [inner]):
-            if part.is_empty or part.geom_type != "LineString" or part.length < 0.01:
+        root = Path(__file__).resolve().parent.parent
+        dlines = gpd.read_file(root / ex["district_lines"])          # shared edges, traced once for both sides
+        for part in dlines.geometry:
+            if part.is_empty or part.geom_type != "LineString":
                 continue
             fx, fy = geo.fwd(*np.asarray(part.coords).T)
-            ax.plot(fx, fy, color=paper, lw=2.0, alpha=0.65, zorder=4.4, solid_capstyle="round")
-            ax.plot(fx, fy, color=ink, lw=0.8, alpha=0.9, linestyle=(0, (3.2, 1.4, 0.8, 1.4)), zorder=4.45)
+            # a soft violet band with a crisp dashed line on its centre, the usual admin-boundary treatment
+            ax.plot(fx, fy, color=DISTRICT_INK, lw=5.0, alpha=0.20, zorder=4.4,
+                    solid_capstyle="round", solid_joinstyle="round")
+            ax.plot(fx, fy, color=paper, lw=2.2, alpha=0.55, zorder=4.42, solid_capstyle="round")
+            ax.plot(fx, fy, color=DISTRICT_INK, lw=1.15, linestyle=(0, (4.5, 1.8)), zorder=4.45,
+                    dash_capstyle="round")
 
     # ---- graticule inside the map
     lon0, lat0, lon1, lat1 = bbox
@@ -469,6 +472,8 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
             rel.get("label_water", "#3d6a80"), rel.get("label_ice", "#5f8496"))
         if missing:
             print(f"  {name}: not found in GeoNames: {', '.join(missing)}")
+    if labels and ex.get("districts"):
+        _district_names(fig, ax, geo, ex, land, ext, label_boxes, font, ink, paper)
     if has_roads:
         from matplotlib.transforms import Bbox
         from .places import Placer
@@ -550,7 +555,7 @@ def chart(name, out_path, palette="nautical", sheet=None, width=DESIGN_W, dpi=25
         _frontier_legend(fig, width, H, L, ex, rel, ink, font, road_style if period_roads is not None else None,
                          paper)
     if labels and ex.get("period_roads"):
-        _population_legend(fig, width, H, L, ink, paper, font, bool(rails))
+        _population_legend(fig, width, H, L, ink, paper, font, bool(rails), bool(ex.get("districts")))
     _scale(fig, width, H, Rm, per_in, ink, paper, font)
     kmin, kmax = geo.scale_range()
     p = geo.params
@@ -804,18 +809,64 @@ def _rail(ax, x, y, per_in, ink, paper):
     ax.add_collection(LineCollection(ties, colors=ink, linewidths=0.6, zorder=4.8))
 
 
-def _population_legend(fig, W, H, L, ink, paper, font, rail=False):
-    from .places import town_radius
+DISTRICT_INK = "#6e4a86"      # subdistricts: a muted violet, apart from the roads, contours and frontier
+
+
+def _district_names(fig, ax, geo, ex, land, ext, label_boxes, font, ink, paper):
+    """Subdistrict names in letter-spaced violet capitals, each kept inside its own subdistrict and clear
+    of the other labels."""
+    import geopandas as gpd
+    from matplotlib.path import Path as MPath
+    from shapely.geometry import Polygon
+    from shapely.ops import polylabel
+    from .places import Placer, _spaced
+    dg = gpd.read_file(Path(__file__).resolve().parent.parent / ex["districts"])
+    P = Placer(fig, ax, land, ext, label_boxes, font, ink, paper, "", "")
+    inv = ax.transData.inverted()
+    for _, row in dg.sort_values("name", key=lambda c: -dg.geometry.area).iterrows():
+        g = max(getattr(row.geometry, "geoms", [row.geometry]), key=lambda q: q.area)
+        xs, ys = geo.fwd(*np.asarray(g.exterior.coords).T)
+        poly = Polygon(np.c_[xs, ys]).buffer(0)
+        path = MPath(np.asarray(poly.exterior.coords) if poly.geom_type == "Polygon"
+                     else np.asarray(max(poly.geoms, key=lambda q: q.area).exterior.coords))
+        c = polylabel(poly if poly.geom_type == "Polygon" else max(poly.geoms, key=lambda q: q.area), 50)
+        big = g.area > 0.5                                  # Beersheba
+        inside = lambda bb: all(path.contains_point(inv.transform(pt)) for pt in      # noqa: E731
+                                [(bb.x0, bb.y0), (bb.x1, bb.y0), (bb.x0, bb.y1), (bb.x1, bb.y1)])
+        offs = [(0, 0, "center", "center")] + [(dx, dy, "center", "center") for k in (8, 16, 24, 32)
+                                               for dx, dy in [(0, k), (0, -k), (k, 0), (-k, 0),
+                                                              (k, k), (-k, k), (k, -k), (-k, -k)]]
+        t = None
+        for fs, txt in [(8.0 if big else 6.4, _spaced(str(row["name"]).upper())),
+                        (5.4, _spaced(str(row["name"]).upper())), (5.4, str(row["name"]).upper())]:
+            t = P.try_text(c.x, c.y, txt, offs, check=inside, fontsize=fs, color=DISTRICT_INK, alpha=0.9,
+                           fontweight="bold" if big else "normal")
+            if t is not None:
+                break
+        if t is None:
+            print(f"  subdistrict name not placed: {row['name']}")
+    label_boxes[:] = P.boxes
+
+
+def _population_legend(fig, W, H, L, ink, paper, font, rail=False, districts=False):
+    from .places import STAR_K, town_radius
     y, x = 1.88 / H, L / W
-    t = fig.text(x, y, "Town population, end of 1944:", fontsize=6.5, family=font, color=ink, va="center",
+    t = fig.text(x, y, "Town population, end of 1944" + (" (stars: subdistrict capitals):" if districts else ":"), fontsize=6.5, family=font, color=ink, va="center",
                  style="italic")
     r_ = fig.canvas.get_renderer()
     x = (t.get_window_extent(r_).x1 / fig.dpi + 0.18) / W
+    stars = districts
     for pop in (2000, 10000, 50000, 150000):
         r = town_radius(pop)
         fig.add_artist(plt.Line2D([x + r / 72 / W], [y], marker="o", ms=2 * r, mfc=ink, mec=paper, mew=0.6,
                                   transform=fig.transFigure))
-        t = fig.text(x + (2 * r / 72 + 0.07) / W, y, f"{pop:,}", fontsize=6.5, family=font, color=ink,
+        w = 2 * r / 72
+        if stars:                                    # the capital's star at the same population, beside it
+            rs = r * STAR_K
+            fig.add_artist(plt.Line2D([x + (w + 0.04 + rs / 72) / W], [y], marker="*", ms=2 * rs, mfc=ink,
+                                      mec=paper, mew=0.6, transform=fig.transFigure))
+            w += 0.04 + 2 * rs / 72
+        t = fig.text(x + (w + 0.07) / W, y, f"{pop:,}", fontsize=6.5, family=font, color=ink,
                      va="center")
         x = (t.get_window_extent(r_).x1 / fig.dpi + 0.22) / W
     x += 0.15 / W
@@ -831,7 +882,7 @@ def _population_legend(fig, W, H, L, ink, paper, font, rail=False):
         fig.add_artist(LineCollection([[(a / W, b / H) for a, b in sg] for sg in segs], colors=ink,
                                       linewidths=0.6, transform=fig.transFigure))
         x = (x0 + 0.1) / W
-        fig.text(x + 0.6 / W, y, "Railway, 1943 (Palestine Railways; Hejaz Railway in Transjordan and Syria)",
+        fig.text(x + 0.6 / W, y, "Railway, 1943 (incl. Hejaz Railway)",
                  fontsize=6.5, family=font, color=ink, va="center")
 
 
@@ -856,13 +907,12 @@ def _frontier_legend(fig, W, H, L, ex, rel, ink, font, road_style=None, paper=No
         fig.text(x3 + 0.45 / W, y, "Main road, c. 1943", fontsize=6.5, family=font, color=ink, va="center")
     if ex.get("districts"):
         y2 = y + 0.22 / H                         # above the frontier row, beside the colour bar
-        fig.add_artist(plt.Line2D([x, x + 0.45 / W], [y2, y2], color=ink, lw=0.55, alpha=0.85,
-                                  linestyle=(0, (3.2, 1.4, 0.8, 1.4)), transform=fig.transFigure))
-        fig.text(x + 0.55 / W, y2, "Subdistrict boundary, 1947 (approx. ±2 km)", fontsize=6.5, family=font, color=ink, va="center")
-        fig.add_artist(plt.Line2D([x + 2.6 / W + 0.17 / W], [y2], marker="*", ms=7, mfc=ink, mec=paper, mew=0.5,
-                                  transform=fig.transFigure))
-        fig.text(x + 2.6 / W + 0.45 / W, y2, "Subdistrict capital",
-                 fontsize=6.5, family=font, color=ink, va="center")
+        for c, lw, ls, a in [(DISTRICT_INK, 5.0, "-", 0.20), (paper, 2.2, "-", 0.55),
+                             (DISTRICT_INK, 1.15, (0, (4.5, 1.8)), 1)]:
+            fig.add_artist(plt.Line2D([x, x + 0.45 / W], [y2, y2], color=c, lw=lw, alpha=a, linestyle=ls,
+                                      transform=fig.transFigure))
+        fig.text(x + 0.55 / W, y2, "Subdistrict and its name, 1947 (approx. ±2 km)", fontsize=6.5, family=font,
+                 color=ink, va="center")
 
 
 def _scale(fig, W, H, Rm, per_in, ink, paper, font, miles="nautical"):
