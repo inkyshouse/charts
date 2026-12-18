@@ -1,0 +1,17 @@
+{
+ "countries": ["CA"],
+ "seas": [["Strait of Georgia", -124.62, 49.56]],
+ "towns": ["Powell River", "Lund", "Sliammon", "Cranberry", "Wildwood", "Westview", "Van Anda", "Gillies Bay",
+           "Blubber Bay", "Lang Bay", "Stillwater", "Myrtle Point", "Saltery Bay", "Bliss Landing"],
+ "water": ["Malaspina Strait", "Thulin Passage", "Malaspina Inlet", "Okeover Inlet", "Sabine Channel",
+           "Algerine Passage", "Baker Passage", "Grace Harbour", "Gillies Bay", "Blubber Bay", "Scuttle Bay",
+           "Jervis Inlet"],
+ "capes": ["Grief Point", "Harwood Point", "Mace Point", "Scotch Fir Point", "Upwood Point", "Kiddie Point"],
+ "regions": ["Malaspina Peninsula", "Gifford Peninsula"],
+ "peaks": ["Mount Shepherd", "Mount Pocahontas", "Tin Hat Mountain", "Mount Mahony", "Goat Mountain",
+           "Diadem Mountain", "Beartooth Mountain", "Mount Troubridge"],
+ "islands": ["Texada Island", "Savary Island", "Harwood Island", "Hernando Island", "Lasqueti Island",
+             "Jedediah Island", "Copeland Islands", "Vivian Island", "Mitlenatch Island", "Rebecca Rock"],
+ "lakes": ["Powell Lake", "Haslam Lake", "Inland Lake", "Cranberry Lake", "Lois Lake", "Dodd Lake",
+           "Nanton Lake", "Horseshoe Lake", "Priest Lake", "Emily Lake"]
+}

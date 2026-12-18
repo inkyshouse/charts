@@ -1,0 +1,90 @@
+{
+  "name": "admiralty",
+  "background": "#efe6d2",
+  "water": "#efe6d2",
+  "land": "#e7ebd8",
+  "border": "#8a7a66",
+  "coast": "#3b2b1e",
+  "graticule": "#33454f",
+  "text": "#3b2b1e",
+  "nodata": "#dddddd",
+  "ramp": [
+    "#e7ebd8",
+    "#e2e0c4",
+    "#ddd2b4",
+    "#d4c3a6",
+    "#cdbba3",
+    "#ebe7df"
+  ],
+  "categorical": [
+    "#8c3b67",
+    "#33454f",
+    "#4f7f94",
+    "#a0815f"
+  ],
+  "relief": {
+    "land_stops": [
+      [
+        0,
+        "#ece1c8"
+      ],
+      [
+        2500,
+        "#e6d8bb"
+      ]
+    ],
+    "sea_stops": [
+      [
+        0,
+        "#efe6d2"
+      ],
+      [
+        -6000,
+        "#ebe1ca"
+      ]
+    ],
+    "legend_ticks": [
+      -200,
+      0,
+      500,
+      1000,
+      1500
+    ],
+    "hillshade_land": 0.8,
+    "hillshade_sea": 0.0,
+    "z_land": 1.5,
+    "z_sea": 1.0,
+    "contour_step": 100,
+    "contour_index": 500,
+    "contour_color": "#8a6f52",
+    "depth_contours": [
+      10,
+      50,
+      100,
+      200
+    ],
+    "depth_color": "#6b5640",
+    "sounding_color": "#3b2b1e",
+    "locator_color": "#8a2f2a",
+    "land_contours": false,
+    "road_color": "#7a4a32",
+    "label_water": "#3b2b1e",
+    "label_ice": "#3b2b1e",
+    "water_lines": [
+      0.03,
+      0.06,
+      0.1,
+      0.15,
+      0.22,
+      0.3
+    ],
+    "hide_legend_tints": true,
+    "shade_floor": 0.42
+  },
+  "effects": {
+    "font": "Liberation Serif",
+    "grain": 0.05,
+    "coast_width": 1.1
+  },
+  "source": "Engraved 19th-century Admiralty chart: one ink on cream paper, shaded hills, ruled water lines along every shore."
+}

@@ -1,0 +1,45 @@
+{
+ "countries": [
+  "US"
+ ],
+ "seas": [
+  [
+   "Bering Sea",
+   -165.25,
+   62.55
+  ],
+  [
+   "Norton Sound",
+   -163.0,
+   63.3
+  ]
+ ],
+ "towns": [
+  "Emmonak",
+  "Alakanuk",
+  "Kotlik",
+  "Nunam Iqua"
+ ],
+ "water": [
+  "Pastol Bay",
+  "Kwikluak Pass",
+  "Apoon Mouth"
+ ],
+ "capes": [
+  "Point Romanof",
+  "Sheldon Point",
+  "Coffee Point"
+ ],
+ "islands": [
+  "Kawokhawik Island",
+  "Nunaktuk Island"
+ ],
+ "labels": [
+  {
+   "text": "Yukon River",
+   "lon": -163.93,
+   "lat": 62.42,
+   "style": "river"
+  }
+ ]
+}

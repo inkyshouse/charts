@@ -1,0 +1,113 @@
+{
+  "name": "chs-chart",
+  "background": "#fbfaf5",
+  "water": "#d6e6e8",
+  "land": "#e7ebd8",
+  "border": "#8a7a66",
+  "coast": "#1f2a30",
+  "graticule": "#33454f",
+  "text": "#1f2a30",
+  "nodata": "#dddddd",
+  "ramp": [
+    "#e7ebd8",
+    "#e2e0c4",
+    "#ddd2b4",
+    "#d4c3a6",
+    "#cdbba3",
+    "#ebe7df"
+  ],
+  "categorical": [
+    "#8c3b67",
+    "#33454f",
+    "#4f7f94",
+    "#a0815f"
+  ],
+  "relief": {
+    "land_stops": [
+      [
+        0,
+        "#f3e7b4"
+      ],
+      [
+        300,
+        "#efdfa6"
+      ],
+      [
+        800,
+        "#e8d49a"
+      ],
+      [
+        1500,
+        "#e2cc94"
+      ],
+      [
+        2200,
+        "#f2efe6"
+      ]
+    ],
+    "sea_stops": [
+      [
+        0,
+        "#9fcbe3"
+      ],
+      [
+        -9.5,
+        "#9fcbe3"
+      ],
+      [
+        -10.5,
+        "#c6e1ef"
+      ],
+      [
+        -19.5,
+        "#c6e1ef"
+      ],
+      [
+        -20.5,
+        "#fbfaf5"
+      ],
+      [
+        -3000,
+        "#fbfaf5"
+      ]
+    ],
+    "legend_ticks": [
+      -200,
+      -20,
+      -10,
+      0,
+      300,
+      800,
+      1500
+    ],
+    "hillshade_land": 0.42,
+    "hillshade_sea": 0.0,
+    "z_land": 1.4,
+    "z_sea": 1.0,
+    "contour_step": 100,
+    "contour_index": 500,
+    "contour_color": "#a68a52",
+    "depth_contours": [
+      5,
+      10,
+      20,
+      50,
+      100,
+      200,
+      300,
+      400
+    ],
+    "depth_color": "#3b78a8",
+    "sounding_color": "#1f2a30",
+    "locator_color": "#b0206e",
+    "road_color": "#9a4a3a",
+    "label_water": "#2c5d86",
+    "lake_depth": -15
+  },
+  "effects": {
+    "font": "Liberation Sans",
+    "grain": 0.0,
+    "coast_width": 0.9
+  },
+  "source": "Modern hydrographic chart (CHS/NOAA practice): buff land, blue shallows to the 20 m line, white deep water, magenta accents."
+}

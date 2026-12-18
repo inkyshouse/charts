@@ -1,0 +1,118 @@
+{
+ "countries": [
+  "IS"
+ ],
+ "seas": [
+  [
+   "Iceland Sea",
+   -17.5,
+   66.85
+  ],
+  [
+   "Denmark Strait",
+   -23.6,
+   66.5
+  ],
+  [
+   "Norwegian Sea",
+   -13.6,
+   65.9
+  ],
+  [
+   "North Atlantic Ocean",
+   -20.0,
+   63.25
+  ]
+ ],
+ "towns": [
+  "Reykjavík",
+  "Akureyri",
+  "Ísafjörður",
+  "Egilsstaðir",
+  "Höfn",
+  "Vík",
+  "Selfoss",
+  "Borgarnes",
+  "Stykkishólmur",
+  "Húsavík",
+  "Seyðisfjörður",
+  "Sauðárkrókur",
+  "Keflavík",
+  "Patreksfjörður",
+  "Siglufjörður",
+  "Neskaupstaður",
+  "Blönduós",
+  "Raufarhöfn",
+  "Þórshöfn",
+  "Hólmavík",
+  "Kirkjubæjarklaustur",
+  "Grindavík"
+ ],
+ "water": [
+  "Faxaflói",
+  "Breiðafjörður",
+  "Húnaflói",
+  "Skagafjörður",
+  "Eyjafjörður",
+  "Skjálfandi",
+  "Axarfjörður",
+  "Þistilfjörður",
+  "Bakkaflói",
+  "Vopnafjörður",
+  "Héraðsflói",
+  "Ísafjarðardjúp",
+  "Hvalfjörður",
+  "Reyðarfjörður",
+  "Berufjörður",
+  "Steingrímsfjörður",
+  "Arnarfjörður"
+ ],
+ "capes": [
+  "Látrabjarg",
+  "Hornbjarg",
+  "Fontur",
+  "Gerpir",
+  "Dalatangi",
+  "Stokksnes",
+  "Dyrhólaey",
+  "Ingólfshöfði",
+  "Rifstangi",
+  "Bjargtangar"
+ ],
+ "regions": [
+  "Reykjanes",
+  "Snæfellsnes",
+  "Skagi",
+  "Langanes"
+ ],
+ "peaks": [
+  "Hvannadalshnúkur",
+  "Hekla",
+  "Herðubreið",
+  "Snæfell",
+  "Askja",
+  "Kverkfjöll"
+ ],
+ "ice": [
+  "Vatnajökull",
+  "Langjökull",
+  "Hofsjökull",
+  "Mýrdalsjökull",
+  "Snæfellsjökull",
+  "Drangajökull",
+  "Eyjafjallajökull"
+ ],
+ "islands": [
+  "Vestmannaeyjar",
+  "Grímsey",
+  "Surtsey",
+  "Flatey",
+  "Hrísey"
+ ],
+ "lakes": [
+  "Mývatn",
+  "Þingvallavatn",
+  "Þórisvatn",
+  "Lagarfljót"
+ ]
+}

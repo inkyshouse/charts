@@ -1,0 +1,123 @@
+{
+ "countries": [
+  "CA"
+ ],
+ "seas": [
+  [
+   "Atlantic Ocean",
+   -62.2,
+   43.6
+  ],
+  [
+   "Gulf of St. Lawrence",
+   -61.9,
+   47.0
+  ],
+  [
+   "Gulf of Maine",
+   -66.0,
+   43.6
+  ]
+ ],
+ "towns": [
+  "Halifax",
+  "Sydney",
+  "Truro",
+  "Yarmouth",
+  "Lunenburg",
+  "Digby",
+  "Antigonish",
+  "New Glasgow",
+  "Amherst",
+  "Kentville",
+  "Wolfville",
+  "Bridgewater",
+  "Liverpool",
+  "Shelburne",
+  "Port Hawkesbury",
+  "Baddeck",
+  "Chéticamp",
+  "Ingonish",
+  "Louisbourg",
+  "Windsor",
+  "Annapolis Royal",
+  "Charlottetown",
+  "Moncton",
+  "Saint John",
+  "Summerside",
+  "Sackville",
+  "Pictou",
+  "Canso",
+  "Guysborough",
+  "Sheet Harbour",
+  "Inverness"
+ ],
+ "water": [
+  "Bay of Fundy",
+  "Minas Basin",
+  "Chignecto Bay",
+  "Northumberland Strait",
+  "St. Georges Bay",
+  "Chedabucto Bay",
+  "Mahone Bay",
+  "St. Margarets Bay",
+  "Strait of Canso",
+  "Aspy Bay",
+  "Annapolis Basin",
+  "Halifax Harbour",
+  "Mira Bay",
+  "Minas Channel",
+  "Cobequid Bay",
+  [
+   "Détroit de Cabot",
+   "Cabot Strait"
+  ]
+ ],
+ "capes": [
+  "Cape Sable",
+  "Cape North",
+  "Cape Breton",
+  "Cape Chignecto",
+  "Cape Split",
+  "Cape Canso",
+  {
+   "name": "Cape George",
+   "near": [
+    -61.9,
+    45.87
+   ]
+  },
+  "Cape Forchu",
+  "Cape Negro",
+  "Cape St. Lawrence",
+  "Cape Smokey",
+  "Cap Egmont",
+  "Cape Tormentine",
+  "Cape d'Or",
+  "Cape Sambro",
+  "Chebucto Head",
+  "Cape St. Marys",
+  "Cape Dauphin"
+ ],
+ "regions": [],
+ "peaks": [
+  "White Hill"
+ ],
+ "ice": [],
+ "islands": [
+  "Cape Breton Island",
+  "Prince Edward Island",
+  "Sable Island",
+  "Brier Island",
+  "Isle Madame",
+  "Scatarie Island",
+  "Boularderie Island",
+  "Big Tancook Island"
+ ],
+ "lakes": [
+  "Bras d'Or Lake",
+  "Lake Ainslie",
+  "Lake Rossignol",
+  "Kejimkujik Lake"
+ ]
+}

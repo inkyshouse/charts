@@ -1,0 +1,15 @@
+{
+  "name": "risograph",
+  "background": "#f2ede3",
+  "water": "#f2ede3",
+  "land": "#f6c8b8",
+  "border": "#f2ede3",
+  "coast": "#0078bf",
+  "graticule": "#9fc7e3",
+  "text": "#1d2b53",
+  "nodata": "#e3ddd2",
+  "ramp": ["#fde2d6", "#f9b9a4", "#ff8a73", "#ff6c5f", "#e24a5f", "#a8385e", "#5c2a55"],
+  "categorical": ["#ff6c5f", "#0078bf", "#ffb511", "#00a95c", "#765ba7", "#ff48b0", "#1d2b53", "#5ec8e5"],
+  "effects": {"water_lines": 4, "shadow": true, "shadow_color": "#0078bf55", "grain": 0.06, "coastline": true},
+  "source": "starter palette: risograph print inks"
+}

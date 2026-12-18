@@ -1,0 +1,52 @@
+{
+ "countries": [
+  "BW"
+ ],
+ "towns": [
+  "Maun",
+  "Shakawe",
+  "Sepopa",
+  "Seronga",
+  "Gumare",
+  "Nokaneng",
+  "Tsau",
+  "Shorobe",
+  "Beetsha",
+  [
+   "Muhembo",
+   "Mohembo"
+  ]
+ ],
+ "labels": [
+  {
+   "text": "Chief’s Island",
+   "lon": 23.12,
+   "lat": -19.38,
+   "style": "region"
+  },
+  {
+   "text": "Moremi Game Reserve",
+   "lon": 23.45,
+   "lat": -19.28,
+   "style": "region"
+  },
+  {
+   "text": "The Panhandle",
+   "lon": 22.05,
+   "lat": -18.47,
+   "style": "region"
+  },
+  {
+   "text": "Kalahari",
+   "lon": 22.95,
+   "lat": -20.12,
+   "style": "territory"
+  },
+  {
+   "text": "Kalahari",
+   "lon": 22.0,
+   "lat": -19.25,
+   "style": "territory"
+  }
+ ]
+}

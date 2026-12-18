@@ -1,0 +1,89 @@
+{
+ "countries": [
+  "TF"
+ ],
+ "seas": [
+  [
+   "Indian Ocean",
+   70.05,
+   -48.62
+  ],
+  [
+   "Indian Ocean",
+   68.9,
+   -49.95
+  ]
+ ],
+ "towns": [
+  "Port-aux-Français",
+  "Port-Couvreux",
+  "Port-Jeanne d'Arc",
+  "Port-Raymond"
+ ],
+ "water": [
+  "Golfe du Morbihan",
+  "Baie de l'Oiseau",
+  "Baie d'Audierne",
+  "Baie Norvégienne",
+  "Baie du Noroît",
+  "Baie de la Table",
+  "Baie du Repos",
+  "Baie des Baleiniers",
+  "Baie Greenland",
+  "Baie de la Dauphine",
+  "Passe Royale",
+  "Baie Rocheuse",
+  "Baie de Recques",
+  "Port Christmas",
+  "Baie Accessible",
+  "Baie Irlandaise",
+  "Golfe des Baleiniers",
+  "Baie du Hopeful"
+ ],
+ "capes": [
+  "Cap Français",
+  "Cap d'Estaing",
+  "Cap Bourbon",
+  "Cap Ratmanoff",
+  "Cap Louis",
+  "Cap Cotter",
+  "Cap George",
+  "Pointe du Morne",
+  "Cap Féron",
+  "Cap Kersaint"
+ ],
+ "regions": [
+  "Péninsule Courbet",
+  "Péninsule Rallier du Baty",
+  "Péninsule Loranchet",
+  "Presqu'île Jeanne d'Arc",
+  "Ronarc'h Presqu'île",
+  "Presqu'île Gallieni",
+  "Presqu'île du Prince de Galles",
+  "Presqu'île de la Société de Géographie",
+  "Presqu'île d'Entrecasteaux"
+ ],
+ "peaks": [
+  "Mont Ross",
+  "Mont Wyville Thomson",
+  "Mont Crozier",
+  "Mont Henri Rallier du Baty"
+ ],
+ "ice": [
+  "Calotte Glaciaire Cook",
+  "Glacier Ampère"
+ ],
+ "islands": [
+  "Île Foch",
+  "Île Howe",
+  "Île du Port",
+  "Île Saint-Lanne Gramont",
+  "Île de Croy",
+  "Île Longue",
+  "Îles Nuageuses",
+  "Île de l'Ouest"
+ ],
+ "lakes": [
+  "Lac Aval"
+ ]
+}

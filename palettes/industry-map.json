@@ -1,0 +1,39 @@
+{
+  "name": "industry-map",
+  "background": "#efe9d8",
+  "water": "#efe9d8",
+  "land": "#f3eee0",
+  "context": "#ebe4d1",
+  "border": "#e0733f",
+  "coast": "#2b2a26",
+  "graticule": "#8a877e",
+  "text": "#2b2a26",
+  "nodata": "#dcd6c6",
+  "ramp": [
+    "#f6e3d3",
+    "#f0c4a6",
+    "#e9a07b",
+    "#e0733f",
+    "#b9542d",
+    "#6e5a4c",
+    "#2b2a26"
+  ],
+  "categorical": [
+    "#e0733f",
+    "#2b2a26",
+    "#f0b394",
+    "#7d796c",
+    "#9d6c54"
+  ],
+  "effects": {
+    "water_lines": 7,
+    "coast_width": 0.9,
+    "border_width": 0.7,
+    "graticule_alpha": 0.7,
+    "graticule_step": 5,
+    "font": "DejaVu Serif",
+    "grain": 0.06,
+    "halo_opacity": 0.0
+  },
+  "source": "samples/industry-map.jpg (Dutch atlas 'Textiel en overige industrie\u00ebn'): two-ink print, black + orange on cream; hatched coastal water. Cream paper restored by eye (white balance neutralises it)."
+}
