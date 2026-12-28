@@ -1,9 +1,12 @@
 // The loom's sequence and safety checks. Plain C++ with no ESP32 calls, so the
 // tests in ../test run this exact file on a computer.
 //
-// One row: open shed -> pass shuttle -> beat -> wind on when due.
-// Interlocks: the beater comes down and the shed turns only with the shuttle
-// seen at one end; the shuttle moves only with the beater seen at the top.
+// One row: rapier in -> finger holds the loop -> rapier out -> shed crosses over
+// the yarn -> finger lets go -> beat -> wind on when due. The crossed shed is
+// then already open for the next row. Each row is a loop: two strands.
+// Interlocks: the beater comes down and the shed turns only with the rapier
+// seen fully out ("parked"); the rapier moves only with the beater at the top.
+// Homing proves the parked switch works before it trusts it.
 #pragma once
 #include <math.h>
 #include <stdarg.h>
@@ -27,10 +30,13 @@ struct Settings {
   float wind_step_in = 0.25f; // wind on each time this much cloth is due
   float cloth_thick = 0.06f;  // in, corrects for the roller getting fatter
   float wound_in = 0;         // cloth on the roller now; set to 0 for new cloth
-  float travel_in = 40.4f;    // shuttle travel, end to end
-  float shuttle_ips = 6;
-  float steps_per_in = 353.7f;// 200 x 8 microsteps on a 1.44 in cord groove
-  float bobbin_rows = 2;      // pause for a new bobbin after this many rows; 0 = off
+  float stroke_in = 43.9f;    // rapier travel, parked switch to reach switch
+  float rapier_ips = 8;
+  float steps_per_in = 95.5f; // 200 x 8 microsteps / 16.755 in of tape per motor turn
+  float finger_ms = 300;      // time for the finger servo to swing
+  float finger_off_us = 1000; // servo pulse, finger out of the way
+  float finger_hold_us = 2000;// servo pulse, finger holding the loop
+  float weft_check = 1;       // 0 ignores the yarn sensor
 };
 
 struct SettingInfo { const char* name; float Settings::*field; float lo, hi; };
@@ -47,16 +53,21 @@ static const SettingInfo SETTINGS[] = {
   {"wind_step_in", &Settings::wind_step_in, 0.05f, 1},
   {"cloth_thick", &Settings::cloth_thick, 0.005f, 0.5f},
   {"wound_in", &Settings::wound_in, 0, 1000},
-  {"travel_in", &Settings::travel_in, 5, 45},
-  {"shuttle_ips", &Settings::shuttle_ips, 0.5f, 12},
+  {"stroke_in", &Settings::stroke_in, 5, 60},
+  {"rapier_ips", &Settings::rapier_ips, 0.5f, 40},
   {"steps_per_in", &Settings::steps_per_in, 20, 5000},
-  {"bobbin_rows", &Settings::bobbin_rows, 0, 10000},
+  {"finger_ms", &Settings::finger_ms, 50, 3000},
+  {"finger_off_us", &Settings::finger_off_us, 500, 2500},
+  {"finger_hold_us", &Settings::finger_hold_us, 500, 2500},
+  {"weft_check", &Settings::weft_check, 0, 1},
 };
 
 struct Inputs {
   bool power;               // stop relay is on
   bool shed_a, shed_b;      // pressed
-  bool beater_up, left, right;
+  bool beater_up;
+  bool parked, reached;     // rapier fully out, rapier at the far edge
+  bool weft;                // yarn is taut
   bool has_shed_b;
 };
 
@@ -65,18 +76,20 @@ enum Motor { SHED, BEAT, WIND };
 struct Hardware {
   // Percent. BEAT: + pulls the beater down, - returns it to the top.
   virtual void motor(Motor m, float pct) = 0;
-  virtual void shuttleMove(long steps, float steps_per_s) = 0;  // + is right; ramps itself
-  virtual void shuttleStop() = 0;                                // stop at once
-  virtual bool shuttleBusy() = 0;
-  virtual void shuttleHold(bool on) = 0;
+  virtual void rapierMove(long steps, float steps_per_s) = 0;  // + is into the shed; ramps itself
+  virtual void rapierStop() = 0;                                // stop at once
+  virtual long rapierLeft() = 0;                                // steps still to go
+  virtual void rapierHold(bool on) = 0;
+  virtual void finger(bool holding) = 0;
   virtual void say(const char* text) = 0;
   virtual void save(const Settings& s) = 0;
 };
 
 class Loom {
  public:
-  enum State { IDLE, COUNTDOWN, HOME_BEATER, HOME_SHED, HOME_TURN, SHED_MOVE, PASS,
-               PASS_CREEP, BEAT_DOWN, BEAT_HOLD, BEAT_UP, WINDING, JOG, FAULT };
+  enum State { IDLE, COUNTDOWN, HOME_BEATER, HOME_RETRACT, HOME_TEST_OUT, HOME_TEST_BACK,
+               HOME_SHED, HOME_TURN, SHED_MOVE, RAPIER_IN, IN_CREEP, FINGER_ON, RAPIER_OUT,
+               OUT_CREEP, FINGER_OFF, BEAT_DOWN, BEAT_HOLD, BEAT_UP, WINDING, JOG, FAULT };
 
   Settings set;
   State state = IDLE;
@@ -91,34 +104,61 @@ class Loom {
     now = now_ms; in = i;
     if (moving() && !in.power) { halt("Motor power is off (stop button or relay)."); return; }
     if (homed && !in.power) { homed = false; }
-    if (moving() && in.left && in.right) { halt("Both shuttle switches read pressed. Check for a broken wire."); return; }
+    if (moving() && in.parked && in.reached) { halt("Parked and reach switches both read pressed. Check for a broken wire."); return; }
 
     switch (state) {
       case IDLE: case FAULT: break;
       case COUNTDOWN: if (since() >= 3000) begin(); break;
 
       case HOME_BEATER:
-        if (in.beater_up) { hw.motor(BEAT, 0); turnShed(HOME_SHED); }
+        if (in.beater_up) { hw.motor(BEAT, 0); homeRapier(); }
         else if (since() > set.beat_max_ms) halt("Beater did not reach the top.");
         break;
+      // Pull the rapier out, push it in an inch to see the switch let go, and
+      // pull it back. A broken switch wire can't pass this.
+      case HOME_RETRACT:
+        if (!beaterStillUp()) break;
+        if (in.parked) { hw.rapierStop(); testPark(); }
+        else if (!hw.rapierLeft()) halt("Rapier did not come back out. Pull it out by hand and check it.");
+        break;
+      case HOME_TEST_OUT:
+        if (!beaterStillUp()) break;
+        if (!in.parked) { hw.rapierStop(); creep(-1.5f, HOME_TEST_BACK); }
+        else if (!hw.rapierLeft()) halt("Parked switch did not let go. Check its wire, and that the rapier moves.");
+        break;
+      case HOME_TEST_BACK:
+        if (!beaterStillUp()) break;
+        if (in.parked) { hw.rapierStop(); hw.finger(false); turnShed(HOME_SHED); }
+        else if (!hw.rapierLeft()) halt("Rapier did not park again.");
+        break;
       case HOME_SHED:
+        if (!parkedStill()) break;
         if (reachedA()) { hw.motor(SHED, 0); turnShed(HOME_TURN); }
         else if (since() > 2 * set.shed_max_ms) halt("Shed switch was never pressed.");
         break;
       case HOME_TURN:
+        if (!parkedStill()) break;
         if (reachedA()) {
           hw.motor(SHED, 0);
           turn_ms = since() - RAMP_MS / 2.0f;
           shed_at = 'a'; homed = true;
-          state = IDLE; hw.shuttleHold(false);
+          state = IDLE; hw.rapierHold(false);
           sayf("Homed. One shed turn takes %.0f ms. Next row uses shed %c.", turn_ms, next_shed);
         } else if (since() > 2 * set.shed_max_ms) halt("Shed turn took too long.");
         break;
 
       case SHED_MOVE: shedMove(); break;
-      case PASS: case PASS_CREEP: pass(); break;
+      case RAPIER_IN: case IN_CREEP: goIn(); break;
+      case FINGER_ON: if (beaterStillUp() && since() >= set.finger_ms) startOut(); break;
+      case RAPIER_OUT: case OUT_CREEP: goOut(); break;
+
+      case FINGER_OFF:
+        if (!parkedStill()) break;
+        if (since() >= set.finger_ms) { hw.motor(BEAT, set.beat_pct); enter(BEAT_DOWN); }
+        break;
 
       case BEAT_DOWN:
+        if (!parkedStill()) break;
         if (since() >= set.beat_down_ms) {
           hw.motor(BEAT, 0);
           if (in.beater_up) halt("Beater did not leave the top. Check its cable and switch.");
@@ -142,7 +182,7 @@ class Loom {
         break;
 
       case JOG:
-        if (jog_shuttle ? !hw.shuttleBusy() : since() >= jog_ms) { allOff(); state = IDLE; hw.say("Jog done."); }
+        if (jog_rapier ? !hw.rapierLeft() : since() >= jog_ms) { allOff(); state = IDLE; hw.say("Jog done."); }
         break;
     }
   }
@@ -171,6 +211,10 @@ class Loom {
       next_shed = a[0]; check_cloth = false; sayf("Next row uses shed %c.", next_shed); return;
     }
     if (state == FAULT) { hw.say("Stopped by a fault. Fix it, then type clear."); return; }
+    if (is(cmd, "finger") && a) {
+      if (!in.parked) { hw.say("Rapier must be fully out first."); return; }
+      homed = false; hw.finger(is(a, "hold")); hw.say(is(a, "hold") ? "Finger holding." : "Finger off."); return;
+    }
     if (is(cmd, "home")) return start(DO_HOME, 0);
     if (is(cmd, "row")) return start(DO_WEAVE, 1);
     if (is(cmd, "weave")) {
@@ -186,12 +230,13 @@ class Loom {
   bool moving() const { return state != IDLE && state != FAULT; }
 
   void status() {
-    static const char* names[] = {"idle", "counting down", "homing beater", "homing shed", "timing shed",
-      "opening shed", "passing shuttle", "passing shuttle", "beating", "beating", "beating", "winding on", "jogging", "FAULT"};
+    static const char* names[] = {"idle", "counting down", "homing beater", "homing rapier", "homing rapier", "homing rapier",
+      "homing shed", "timing shed", "opening shed", "rapier going in", "rapier going in", "finger catching the loop",
+      "rapier coming out", "rapier coming out", "finger letting go", "beating", "beating", "beating", "winding on", "jogging", "FAULT"};
     sayf("%s | power %s | %s | rows %ld | shed %c, next %c | cloth %.1f in", names[state], in.power ? "on" : "OFF",
          homed ? "homed" : "not homed", rows, shed_at, next_shed, set.wound_in + due_in);
-    sayf("Switches pressed: %s%s%s%s%s", in.shed_a ? "shed-a " : "", in.has_shed_b && in.shed_b ? "shed-b " : "",
-         in.beater_up ? "beater-top " : "", in.left ? "shuttle-left " : "", in.right ? "shuttle-right" : "");
+    sayf("Switches pressed: %s%s%s%s%s| yarn %s", in.shed_a ? "shed-a " : "", in.has_shed_b && in.shed_b ? "shed-b " : "",
+         in.beater_up ? "beater-top " : "", in.parked ? "parked " : "", in.reached ? "reach " : "", in.weft ? "taut" : "SLACK OR MISSING");
     if (state == FAULT) hw.say(fault);
   }
 
@@ -202,23 +247,25 @@ class Loom {
   Job job = DO_HOME;
   uint32_t now = 0, t0 = 0;
   float turn_ms = 0, due_in = 0, wind_ms = 0, jog_ms = 0;
-  long rows_left = 0, since_bobbin = 0;
-  bool left_a = false, left_b = false, jog_shuttle = false, check_cloth = false, left_start = false;
-  int dir = 1;
+  long rows_left = 0;
+  bool left_a = false, left_b = false, jog_rapier = false, check_cloth = false, let_go = false, weft_lost = false, crossing = false;
+  char shed_to = 'a';
+  uint32_t slack_since = 0;
   uint32_t a_to_b_ms = 0;
   char fault[96] = "";
 
   uint32_t since() const { return now - t0; }
   void enter(State s) { state = s; t0 = now; }
   static bool is(const char* a, const char* b) { return a && !strcmp(a, b); }
-  bool shuttleAtEnd() const { return in.left != in.right; }
+  bool beaterStillUp() { if (in.beater_up) return true; halt("Beater left the top while the rapier was moving."); return false; }
+  bool parkedStill() { if (in.parked) return true; halt("Rapier is not fully out."); return false; }
 
   void sayf(const char* f, ...) {
     char buf[200]; va_list v; va_start(v, f); vsnprintf(buf, sizeof buf, f, v); va_end(v); hw.say(buf);
   }
   void allOff() {
     hw.motor(SHED, 0); hw.motor(BEAT, 0); hw.motor(WIND, 0);
-    hw.shuttleStop(); hw.shuttleHold(false);
+    hw.rapierStop(); hw.rapierHold(false);
   }
   void halt(const char* why) {
     allOff();
@@ -230,25 +277,34 @@ class Loom {
 
   void start(Job j, long n) {
     if (!in.power) { hw.say("Motor power is off. Release the stop button and press reset."); return; }
-    if (!shuttleAtEnd()) { hw.say("Put the shuttle and its carriage together at one end, so one shuttle switch is pressed."); return; }
     if (j == DO_WEAVE) {
       if (!homed) { hw.say("Type home first."); return; }
       if (check_cloth) { hw.say("The last row was cut short. Look at the cloth, then type next a or next b."); return; }
       if (!in.beater_up) { homed = false; hw.say("Beater is not at the top. Type home."); return; }
-      if (set.bobbin_rows > 0 && since_bobbin >= set.bobbin_rows) since_bobbin = 0;  // user restarted after a refill
+      if (!in.parked) { homed = false; hw.say("Rapier is not fully out. Type home."); return; }
+      if (set.weft_check > 0 && !in.weft) { hw.say("No tension on the yarn. Thread it, then try again."); return; }
     }
     job = j; rows_left = n;
     hw.say("MOVING IN 3 SECONDS. Hands clear. Type ! to stop.");
     enter(COUNTDOWN);
   }
   void begin() {
-    if (!shuttleAtEnd()) return halt("Shuttle moved during the countdown.");
+    hw.rapierHold(true);
     if (job == DO_HOME) {
       homed = false;
       if (!in.beater_up) hw.motor(BEAT, -set.beat_pct);
       enter(HOME_BEATER);
     } else openShed();
   }
+
+  void creep(float inches, State s) {
+    hw.rapierMove(lround(inches * set.steps_per_in), 1.5f * set.steps_per_in); enter(s);
+  }
+  void homeRapier() {
+    if (in.parked) return testPark();
+    creep(-(set.stroke_in + 2), HOME_RETRACT);
+  }
+  void testPark() { creep(1, HOME_TEST_OUT); }
 
   // --- Shed. The motor drives through a freewheel, so it only ever turns forward.
   void turnShed(State s) {
@@ -260,14 +316,14 @@ class Loom {
 
   void openShed() {
     if (!in.beater_up) return halt("Beater is not at the top.");
-    if (!shuttleAtEnd()) return halt("Shuttle is not at an end.");
-    if (shed_at == next_shed) return startPass();
-    turnShed(SHED_MOVE);
+    if (!in.parked) return halt("Rapier is not fully out.");
+    if (shed_at == next_shed) return startIn();
+    crossing = false; shed_to = next_shed; turnShed(SHED_MOVE);
   }
   void shedMove() {
-    if (!shuttleAtEnd()) return halt("Shuttle left its end while the shed was turning.");
+    if (!parkedStill()) return;
     if (since() > set.shed_max_ms) return halt("Shed took too long to open.");
-    if (next_shed == 'b') {
+    if (shed_to == 'b') {
       bool a_seen = reachedA();
       if (a_seen) return halt("Shed turned past B. Check the shed B timing or switch.");
       bool there = in.has_shed_b ? reachedB() : since() >= turn_ms / 2 + RAMP_MS / 2.0f;
@@ -283,44 +339,76 @@ class Loom {
       }
     }
     hw.motor(SHED, 0);
-    shed_at = next_shed;
-    startPass();
+    shed_at = shed_to;
+    if (crossing) { hw.finger(false); enter(FINGER_OFF); }  // crossed threads now grip the yarn
+    else startIn();
   }
 
-  // --- Shuttle. Fast to half an inch short, then creep onto the switch.
-  void startPass() {
-    if (!in.beater_up) return halt("Beater is not at the top.");
-    if (!shuttleAtEnd()) return halt("Shuttle is not at an end.");
-    dir = in.left ? 1 : -1; left_start = false;
-    hw.shuttleHold(true);
-    hw.shuttleMove(lround(dir * (set.travel_in - 0.5f) * set.steps_per_in), set.shuttle_ips * set.steps_per_in);
-    enter(PASS);
+  // --- Rapier. Fast to half an inch short of each switch, then creep onto it.
+  // A press only counts near the end of the stroke, so a wire that breaks part
+  // way can't pass for the rapier having arrived.
+  void fast(int dir, State s) {
+    let_go = false;
+    hw.rapierMove(lround(dir * (set.stroke_in - 0.5f) * set.steps_per_in), set.rapier_ips * set.steps_per_in);
+    enter(s);
   }
-  void pass() {
-    bool origin = dir > 0 ? in.left : in.right, target = dir > 0 ? in.right : in.left;
-    if (!in.beater_up) return halt("Beater left the top during a shuttle pass.");
-    if (!origin) left_start = true;
-    if (target && left_start) {
-      bool early = state == PASS && since() < 700 * set.travel_in / set.shuttle_ips;
-      hw.shuttleStop();
-      if (early) return halt("Shuttle switch was pressed too early.");
-      hw.motor(BEAT, set.beat_pct); enter(BEAT_DOWN);
+  bool nearEnd() { return hw.rapierLeft() <= 0.3f * set.steps_per_in; }
+  float gone() { return set.stroke_in - 0.5f - hw.rapierLeft() / set.steps_per_in; }
+
+  void startIn() {
+    if (!in.beater_up) return halt("Beater is not at the top.");
+    if (!in.parked) return halt("Rapier is not fully out.");
+    weft_lost = false; slack_since = now;
+    fast(1, RAPIER_IN);
+  }
+  void goIn() {
+    if (!beaterStillUp()) return;
+    if (!in.parked) let_go = true;
+    if (state == RAPIER_IN) {
+      if (!let_go && gone() > 2) return halt("Parked switch did not let go. Check its wire, and that the rapier moves.");
+      if (in.reached && !nearEnd()) return halt("Reach switch was pressed too early. Check its wire.");
+      if (let_go && in.parked) return halt("Parked switch was pressed with the rapier in the threads. Check its wire.");
+      if (weftGone(gone() > 4)) { weft_lost = true; hw.rapierStop(); return retract(); }
+    }
+    if (in.reached) { hw.rapierStop(); hw.finger(true); enter(FINGER_ON); return; }
+    if (hw.rapierLeft()) return;
+    if (state == RAPIER_IN) creep(1, IN_CREEP);
+    else halt("Rapier did not reach the far edge. It may have buckled or caught a thread.");
+  }
+  // Yarn slack for 150 ms while the rapier is pulling it.
+  bool weftGone(bool pulling) {
+    if (in.weft || !pulling || set.weft_check < 1) { slack_since = now; return false; }
+    return now - slack_since >= 150;
+  }
+  void retract() { creep(-(set.stroke_in + 2), OUT_CREEP); let_go = true; }
+  void startOut() { fast(-1, RAPIER_OUT); }
+  void goOut() {
+    if (!beaterStillUp()) return;
+    if (!in.reached) let_go = true;
+    if (state == RAPIER_OUT) {
+      if (!let_go && gone() > 2) return halt("Reach switch did not let go. Check its wire, and that the rapier moves.");
+      if (in.parked && !nearEnd()) return halt("Parked switch was pressed too early. Check its wire.");
+    }
+    if (in.parked) {
+      hw.rapierStop();
+      if (weft_lost) {
+        hw.rapierHold(false); state = IDLE; check_cloth = true; hw.save(set);
+        sayf("The yarn broke or ran out in shed %c. %ld rows were left. Press the stop button, thread it and clear the loose end.", shed_at, rows_left);
+        rows_left = 0; return;
+      }
+      crossing = true; shed_to = shed_at == 'a' ? 'b' : 'a';
+      turnShed(SHED_MOVE);
       return;
     }
-    float limit = 1000 * set.travel_in / set.shuttle_ips + 5000;
-    if (state == PASS && since() > 1500 && !left_start) return halt("Shuttle did not leave its end. Check the magnets and switch.");
-    if (since() > limit) return halt("Shuttle pass took too long.");
-    if (hw.shuttleBusy()) return;
-    if (state == PASS) {
-      hw.shuttleMove(lround(dir * 1.0f * set.steps_per_in), set.steps_per_in);
-      enter(PASS_CREEP);
-    } else halt("Shuttle did not arrive. It may be loose in the threads: lift it out by hand.");
+    if (hw.rapierLeft()) return;
+    if (state == RAPIER_OUT) creep(-1, OUT_CREEP);
+    else halt("Rapier did not come fully out.");
   }
 
   // --- After the beat
   void rowDone() {
-    rows++; since_bobbin++; if (rows_left > 0) rows_left--;
-    next_shed = shed_at == 'a' ? 'b' : 'a';
+    rows++; if (rows_left > 0) rows_left--;
+    next_shed = shed_at;  // it has already crossed over
     due_in += 1 / set.rows_per_in;
     if (due_in >= set.wind_step_in) {
       // Cloth on the roller makes it fatter, so each turn winds more.
@@ -330,29 +418,27 @@ class Loom {
     } else nextRow();
   }
   void nextRow() {
-    bool refill = rows_left > 0 && set.bobbin_rows > 0 && since_bobbin >= set.bobbin_rows;
-    if (rows_left > 0 && !refill) return openShed();
-    hw.shuttleHold(false); state = IDLE; hw.save(set);
-    if (refill) { sayf("Change the bobbin (press the stop button first). %ld rows were left, so then: weave %ld", rows_left, rows_left); rows_left = 0; }
-    else sayf("Done. %ld rows woven.", rows);
+    if (rows_left > 0) return openShed();
+    hw.rapierHold(false); state = IDLE; hw.save(set);
+    sayf("Done. %ld rows woven.", rows);
   }
 
   void jog(const char* what, const char* amount) {
     float x = amount ? atof(amount) : 0;
     if (!in.power) { hw.say("Motor power is off."); return; }
-    if (is(what, "shuttle")) {
+    if (is(what, "rapier")) {
       if (!in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
-      if (!(fabsf(x) > 0 && fabsf(x) <= 5)) { hw.say("Inches, up to 5. Plus is right: jog shuttle -1"); return; }
-      homed = false; jog_shuttle = true; hw.shuttleHold(true);
-      hw.shuttleMove(lround(x * set.steps_per_in), 2 * set.steps_per_in);
+      if (!(fabsf(x) > 0 && fabsf(x) <= 5)) { hw.say("Inches, up to 5. Plus is into the shed: jog rapier -1"); return; }
+      homed = false; jog_rapier = true; hw.rapierHold(true);
+      hw.rapierMove(lround(x * set.steps_per_in), 2 * set.steps_per_in);
       enter(JOG); return;
     }
-    if (!(x >= 1 && x <= 3000)) { hw.say("Use: jog shed|down|up|wind MILLISECONDS (up to 3000), or jog shuttle INCHES"); return; }
+    if (!(x >= 1 && x <= 3000)) { hw.say("Use: jog shed|down|up|wind MILLISECONDS (up to 3000), or jog rapier INCHES"); return; }
     bool shed = is(what, "shed"), down = is(what, "down"), up = is(what, "up"), wind = is(what, "wind");
-    if (!shed && !down && !up && !wind) { hw.say("Jog what? shed, down, up, wind or shuttle"); return; }
-    if ((shed || down) && !shuttleAtEnd()) { hw.say("Shuttle must be at one end first."); return; }
+    if (!shed && !down && !up && !wind) { hw.say("Jog what? shed, down, up, wind or rapier"); return; }
+    if ((shed || down) && !in.parked) { hw.say("Rapier must be fully out first: jog rapier -1"); return; }
     if (shed && !in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
-    homed = false; jog_shuttle = false; jog_ms = x;
+    homed = false; jog_rapier = false; jog_ms = x;
     if (shed) hw.motor(SHED, set.shed_pct);
     if (down) hw.motor(BEAT, set.beat_pct);
     if (up) hw.motor(BEAT, -set.beat_pct);
@@ -378,7 +464,8 @@ class Loom {
     hw.say("!  stop everything now");
     hw.say("home | row | weave N | pause | status | clear");
     hw.say("next a, next b   choose the shed for the next row");
-    hw.say("jog shed|down|up|wind MS   jog shuttle INCHES");
+    hw.say("jog shed|down|up|wind MS   jog rapier INCHES");
+    hw.say("finger hold | finger off");
     hw.say("set   set NAME VALUE   save");
   }
 };

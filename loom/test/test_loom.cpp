@@ -1,5 +1,5 @@
 // Runs the real loom_core.h against a simulated loom, including broken wires,
-// a lost shuttle, jams and the stop button. Build and run: ./test/run.sh
+// a jammed rapier, lost yarn and the stop button. Build and run: ./test/run.sh
 #include <functional>
 #include <string>
 #include <vector>
@@ -12,17 +12,22 @@ struct Sim : Hardware {
   Loom loom{*this};
   uint32_t now = 0;
   float want[3] = {0}, pct[3] = {0};
-  double shed_deg = 200, beat = 0, wound = 0, carriage = -20.2, shuttle = -20.2;  // shed A trips at 0, B at 180
-  double shed_dps40 = 90; bool coupled = true, power = true, has_b = false;
-  bool cut_a = false, cut_top = false, cut_left = false, cut_right = false, jam_beat = false, jam_shed = false;
+  double shed_deg = 200, beat = 0, wound = 0, rapier = 0;  // shed A trips at 0, B at 180
+  double shed_dps40 = 90; bool jam_rapier = false, yarn = true, power = true, has_b = false;
+  bool cut_a = false, cut_top = false, cut_park = false, cut_reach = false, jam_beat = false, jam_shed = false;
   double steps = 0, sps = 0; int sdir = 1; bool hold = false;
-  std::string log; int beats = 0; bool was_down = false; std::vector<char> sheds;
+  bool fing = false, loop = false; std::string log; int beats = 0; bool was_down = false; std::vector<char> sheds;
 
   void motor(Motor m, float p) override { want[m] = p; if (p == 0) pct[m] = 0; }
-  void shuttleMove(long s, float v) override { steps = labs(s); sdir = s > 0 ? 1 : -1; sps = v; }
-  void shuttleStop() override { steps = 0; }
-  bool shuttleBusy() override { return steps > 0; }
-  void shuttleHold(bool on) override { hold = on; }
+  void rapierMove(long s, float v) override { steps = labs(s); sdir = s > 0 ? 1 : -1; sps = v; }
+  void rapierStop() override { steps = 0; }
+  long rapierLeft() override { return lround(ceil(steps)); }
+  void rapierHold(bool on) override { hold = on; }
+  void finger(bool on) override {
+    // Letting go is only right once the shed has crossed over the loop.
+    if (loop && !on && loom.state == Loom::SHED_MOVE) CHECK(shedOpen() && (phase() < 14 ? 'a' : 'b') != sheds.back(), "finger let go before the shed crossed");
+    fing = on; if (!on) loop = false;
+  }
   void say(const char* t) override { log += t; log += "\n"; }
   void save(const Settings&) override {}
 
@@ -31,7 +36,7 @@ struct Sim : Hardware {
   bool atB() const { return phase() >= 180 && phase() < 205; }
   Inputs inputs() const {
     Inputs i{}; i.power = power; i.shed_a = atA() || cut_a; i.has_shed_b = has_b; i.shed_b = atB();
-    i.beater_up = beat < 0.05 || cut_top; i.left = shuttle < -20.1 || cut_left; i.right = shuttle > 20.1 || cut_right;
+    i.beater_up = beat < 0.05 || cut_top; i.parked = rapier < 0.1 || cut_park; i.reached = rapier > 43.8 || cut_reach; i.weft = yarn;
     return i;
   }
   // Open wide enough, and not past dead center (15 deg after each switch point),
@@ -41,11 +46,11 @@ struct Sim : Hardware {
   void step() {
     now++;
     for (int m = 0; m < 3; m++) if (want[m]) { float g = want[m] / RAMP_MS; pct[m] += g; if (fabsf(pct[m]) > fabsf(want[m])) pct[m] = want[m]; }
-    bool shuttle_out = fabs(shuttle) < 20.0;
+    bool in_warp = rapier > 1.5;  // parked tip clears the threads by 1.5 in
     if (power) {
-      CHECK(!(pct[SHED] && shuttle_out), "shed turned with the shuttle in the threads");
-      CHECK(!(pct[BEAT] > 0 && shuttle_out), "beater came down on the shuttle");
-      CHECK(!(steps > 0 && beat > 0.05), "shuttle moved with the beater down");
+      CHECK(!(pct[SHED] && in_warp), "shed turned with the rapier in the threads");
+      CHECK(!(pct[BEAT] > 0 && in_warp), "beater came down on the rapier");
+      CHECK(!(steps > 0 && beat > 0.05), "rapier moved with the beater down");
       CHECK(!(pct[WIND] && beat > 0.05), "wound on with the beater down");
       if (!jam_shed) shed_deg += shed_dps40 * pct[SHED] / 40 / 1000;
       if (!jam_beat) beat += pct[BEAT] / 40 * 5.0 / 1000;
@@ -53,19 +58,22 @@ struct Sim : Hardware {
       wound += pct[WIND] / 40 * 0.28 / 1000;
       if (steps > 0) {
         double d = sps / 1000; if (d > steps) d = steps; steps -= d;
-        if (loom.state == Loom::PASS && fabs(carriage) < 15) CHECK(shedOpen(), "passed the shuttle with the shed at %.0f deg", phase());
-        carriage += sdir * d / loom.set.steps_per_in;
-        if (carriage > 20.4) carriage = 20.4; if (carriage < -20.4) carriage = -20.4;
-        if (coupled) shuttle = carriage;
+        if (loom.state == Loom::RAPIER_IN && rapier > 1.5) CHECK(shedOpen(), "rapier went in with the shed at %.0f deg", phase());
+        if (sdir > 0 && rapier > 42 && loom.state != Loom::JOG) CHECK(!fing, "rapier ran into the finger");
+        if (sdir < 0 && rapier > 43 && loom.state == Loom::RAPIER_OUT) { CHECK(fing, "nothing held the loop"); loop = fing; }
+        double was = rapier;
+        if (!jam_rapier) rapier += sdir * d / loom.set.steps_per_in;
+        if (was < 20 && rapier >= 20) sheds.push_back(!shedOpen() ? '?' : phase() < 14 ? 'a' : 'b');
+        if (rapier > 44.3) rapier = 44.3; if (rapier < -0.3) rapier = -0.3;
       }
     }
-    bool down = beat > 1; if (down && !was_down) { beats++; sheds.push_back(!shedOpen() ? '?' : phase() < 14 ? 'a' : 'b'); } was_down = down;
+    bool down = beat > 1; if (down && !was_down) { beats++; if (loom.state == Loom::BEAT_DOWN) CHECK(shedOpen() && !fing, "beat too soon"); } was_down = down;
     loom.tick(now, inputs());
     if (loom.state == Loom::FAULT || loom.state == Loom::IDLE) CHECK(quiet(), "a motor ran while stopped");
   }
   void type(const char* c) { char b[80]; snprintf(b, sizeof b, "%s", c); loom.command(b); }
   void run(uint32_t ms = 1500000) { uint32_t end = now + ms; do step(); while (loom.moving() && now < end); CHECK(!loom.moving(), "never finished"); }
-  void ready() { step(); type("home"); run(); type("set calibrated 1"); type("set bobbin_rows 0"); }
+  void ready() { step(); type("home"); run(); type("set calibrated 1"); }
   bool said(const char* t) const { return log.find(t) != std::string::npos; }
 };
 
@@ -90,40 +98,49 @@ int main() {
     while (s.loom.moving()) { s.step(); if (s.shed_dps40 > 76) s.shed_dps40 -= 0.00005; }
     CHECK(s.loom.rows == 60, "warm motor: %s", s.log.c_str());
     for (char c : s.sheds) CHECK(c != '?', "warm motor missed a shed"); }
-  { Sim s; s.ready(); s.type("set bobbin_rows 2"); s.type("weave 5"); s.run();
-    CHECK(s.loom.rows == 2 && s.said("Change the bobbin"), "bobbin pause"); s.type("weave 3"); s.run(); CHECK(s.loom.rows == 4, "after refill: %ld", s.loom.rows); }
-  { Sim s; s.ready(); s.type("weave 9"); while (s.loom.rows < 2 || s.loom.state != Loom::PASS) s.step(); s.type("pause"); s.run(); CHECK(s.loom.rows == 3 && s.loom.homed, "pause gave %ld rows", s.loom.rows); }
+  { Sim s; s.ready(); s.type("weave 6"); while (s.loom.rows < 2 || s.loom.state != Loom::RAPIER_IN) s.step();  // yarn runs out
+    s.yarn = false; s.run(); int b = s.beats;
+    CHECK(s.loom.state == Loom::IDLE && s.said("ran out") && s.rapier < 0.2 && s.loom.rows == 2 && b == 2, "yarn out: %s", s.log.c_str());
+    s.type("weave 4"); CHECK(!s.loom.moving(), "wove without asking"); s.type("next a"); s.type("weave 4"); CHECK(!s.loom.moving(), "wove with no yarn");
+    s.yarn = true; s.step(); s.type("weave 4"); s.run(); CHECK(s.loom.rows == 6, "after threading: %s", s.log.c_str()); }
+  { Sim s; s.rapier = 25; s.beat = 2; s.step(); s.type("home"); s.run(); CHECK(s.loom.homed && s.rapier < 0.2, "home from mid-shed: %s", s.log.c_str()); }
+  { Sim s; s.rapier = 25; s.cut_park = true; s.step(); s.type("home"); s.run(); CHECK(!s.loom.homed && s.said("did not let go"), "homed on a broken parked switch: %s", s.log.c_str()); }
+  { Sim s; s.ready(); s.type("weave 9"); while (s.loom.rows < 2 || s.loom.state != Loom::RAPIER_IN) s.step(); s.type("pause"); s.run(); CHECK(s.loom.rows == 3 && s.loom.homed, "pause gave %ld rows", s.loom.rows); }
 
   // Refusals
   { Sim s; s.step(); s.type("weave 5"); CHECK(!s.loom.moving() && s.said("Tune"), "wove untuned"); s.type("row"); CHECK(!s.loom.moving(), "row before home"); }
   { Sim s; s.power = false; s.step(); s.type("home"); CHECK(!s.loom.moving(), "homed without power"); }
-  { Sim s; s.shuttle = s.carriage = 0; s.step(); s.type("home"); CHECK(!s.loom.moving(), "homed with the shuttle mid-shed"); s.type("jog down 200"); CHECK(!s.loom.moving(), "jogged beater onto shuttle"); }
+  { Sim s; s.rapier = 20; s.step(); s.type("jog down 200"); CHECK(!s.loom.moving(), "jogged beater onto rapier"); s.type("jog shed 200"); CHECK(!s.loom.moving(), "jogged shed onto rapier"); }
   { Sim s; s.ready(); s.type("weave 5"); s.power = false; s.run(); s.power = true; for (int i = 0; i < 5000; i++) s.step(); CHECK(s.quiet() && !s.loom.moving(), "restarted when power came back"); }
-  { Sim s; s.step(); s.type("set shuttle_ips nan"); s.type("set beat_down_ms 99999"); s.type("set beat_pct 40x"); CHECK(s.loom.set.shuttle_ips == 6 && s.loom.set.beat_down_ms == 700 && s.loom.set.beat_pct == 40, "took a bad setting"); }
+  { Sim s; s.step(); s.type("set rapier_ips nan"); s.type("set beat_down_ms 99999"); s.type("set beat_pct 40x"); CHECK(s.loom.set.rapier_ips == 8 && s.loom.set.beat_down_ms == 700 && s.loom.set.beat_pct == 40, "took a bad setting"); }
 
   // Faults part way through weaving
   using L = Loom;
-  faultCase("shuttle drops off", "did not arrive", [](Sim& s) { s.coupled = false; }, L::PASS);
-  faultCase("shuttle stuck at start", "did not leave its end", [](Sim& s) { s.coupled = false; }, L::SHED_MOVE);
+  for (int w : {L::RAPIER_IN, L::FINGER_ON, L::RAPIER_OUT, L::SHED_MOVE, L::FINGER_OFF, L::BEAT_DOWN}) {
+    faultCase("rapier jams", "", [](Sim& s) { s.jam_rapier = true; }, (L::State)w);
+    faultCase("parked switch wire", "", [](Sim& s) { s.cut_park = true; }, (L::State)w);
+    faultCase("reach switch wire", "", [](Sim& s) { s.cut_reach = true; }, (L::State)w);
+  }
+  // Parked wire breaks at any point on the way out: the checks in step() catch a beat on the rapier
+  for (int k = 0; k < 40; k++) { Sim s; s.ready(); s.type("weave 3"); while (!(s.loom.state == L::RAPIER_OUT && s.rapier < 43 - k)) s.step();
+    s.cut_park = true; s.run(); CHECK(s.loom.state == L::FAULT, "parked wire at %d in", 43 - k); }
   faultCase("beater jams down", "did not return", [](Sim& s) { s.jam_beat = true; }, L::BEAT_HOLD);
-  faultCase("beater cable breaks", "did not leave the top", [](Sim& s) { s.jam_beat = true; }, L::PASS);
-  faultCase("shed chain breaks", "Shed", [](Sim& s) { s.jam_shed = true; }, L::PASS);
-  faultCase("top switch wire", "did not leave the top", [](Sim& s) { s.cut_top = true; }, L::PASS);
-  faultCase("shed switch wire", "Shed", [](Sim& s) { s.cut_a = true; }, L::PASS);
-  faultCase("left switch wire", "", [](Sim& s) { s.cut_left = true; }, L::PASS);
-  faultCase("right switch wire", "", [](Sim& s) { s.cut_right = true; }, L::PASS);
+  faultCase("beater cable breaks", "did not leave the top", [](Sim& s) { s.jam_beat = true; }, L::RAPIER_IN);
+  faultCase("shed chain breaks", "Shed", [](Sim& s) { s.jam_shed = true; }, L::RAPIER_IN);
+  faultCase("top switch wire", "did not leave the top", [](Sim& s) { s.cut_top = true; }, L::RAPIER_IN);
+  faultCase("shed switch wire", "Shed", [](Sim& s) { s.cut_a = true; }, L::RAPIER_IN);
 
   // Stop button and '!' in every moving state, then recovery
   for (int st = L::COUNTDOWN; st <= L::WINDING; st++) for (int soft = 0; soft < 2; soft++) {
     Sim s; bool homing = st >= L::HOME_BEATER && st <= L::HOME_TURN;
-    if (homing) { s.step(); s.beat = 2; s.step(); s.type("home"); } else { s.ready(); s.type("weave 6"); }
-    int n = 0; while (s.loom.moving() && !(s.loom.state == st && ++n > 20)) s.step();
+    if (homing) { s.step(); s.beat = 2; s.rapier = 5; s.step(); s.type("home"); } else { s.ready(); s.type("weave 6"); }
+    int n = 0; while (s.loom.moving() && !(s.loom.state == st && ++n > 0)) s.step();
     CHECK(s.loom.state == st, "never reached state %d", st);
     if (soft) s.loom.stopNow(); else s.power = false;
     s.step(); CHECK(s.loom.state == L::FAULT && s.quiet(), "state %d did not stop", st);
     s.power = true; for (int i = 0; i < 3000; i++) s.step(); CHECK(s.quiet(), "state %d moved again", st);
     s.type("weave 3"); CHECK(!s.loom.moving(), "state %d wove after a fault", st);
-    s.type("clear"); if (fabs(s.shuttle) < 20.1) { s.shuttle = s.carriage = 20.2; s.step(); }
+    s.type("clear");
     s.type("home"); s.run(); CHECK(s.loom.homed, "state %d could not home again: %s", st, s.log.c_str());
     bool mid = st >= L::SHED_MOVE && st <= L::BEAT_UP;
     if (mid) { s.type("row"); CHECK(!s.loom.moving(), "state %d did not ask about the cloth", st); s.type("next b"); }

@@ -1,7 +1,13 @@
 # Loom controller
 
-ESP32 program for the wall loom. For each row it opens the shed, passes the
-shuttle, checks that it arrived, beats, and winds on cloth when some is due.
+ESP32 program for the wall loom. Each row goes like this:
+
+1. The rapier carries a loop of yarn through the open shed to the far edge.
+2. A servo finger holds the loop there, and the rapier comes back out.
+3. The shed crosses over, so the warp grips the yarn.
+4. The finger lets go, the beater comes down, and cloth is wound on when due.
+
+Each row is a loop, so it lays **two strands** of yarn.
 
 It has only been run against a simulated loom. It has never run on a real board
 or a real loom, so follow the tuning order below.
@@ -28,33 +34,37 @@ is fed from before the relay. Nothing moves until you type a command.
 | Wind motor speed, direction | 25, 26 | 10 kΩ from each to ground |
 | Shed motor speed, direction | 27, 14 | 10 kΩ from each to ground |
 | Beater motor speed, direction | 32, 33 | 10 kΩ from each to ground |
-| Shuttle stepper step, direction, enable | 18, 19, 21 | Enable is active low |
-| Shed A switch | 22 | |
+| Rapier stepper step, direction, enable | 18, 19, 21 | If the driver's enable works the other way, flip `STEPPER_ON_LEVEL` |
+| Shed A, shed B switches | 22, 4 | |
 | Beater top switch | 23 | |
-| Shuttle left, right switches | 16, 17 | |
+| Rapier parked switch | 16 | Pressed by the rapier when fully out |
+| Rapier reach switch | 17 | Pressed by the rapier at the far edge |
+| Yarn sensor | 34 | Closed while the yarn is taut. Needs 10 kΩ to 3.3 V |
+| Finger servo signal | 5 | 5 V supply. It may twitch at power-up |
 | Motor power sense | 13 | From the relay output, divided down to 3.3 V |
-| Shed B switch (recommended) | 4 | Then set `PIN_SW_SHED_B = 4` in `config.h` |
 
 Pins 16 and 17 are not free on ESP32-WROVER boards. Use a WROOM board.
 
 Switches are normally closed, wired from the pin to ground, and open when pressed.
 
-Three things matter when you mount them:
+Four things matter when you mount them:
 
-- **Shuttle switches must be pressed by the shuttle itself, not its carriage.**
-  Otherwise the program can't tell that the shuttle fell off, and the beater
-  comes down on it.
-- **Set the shed A switch to trip about 15° before harness A is fully open.** The
-  shed motor drives through a freewheel. Past the fully open point, the pull of the
-  warp can spin the disc on and close the shed.
-- **Shed B is found by timing** unless you fit the extra switch. Fit it if you can.
+- **The rapier itself must press the parked and reach switches**, not the wheel or
+  the motor. The shed and beater move only when the parked switch is pressed.
+- **Leave at least 1.5 in between the parked rapier and the first warp thread.**
+  Homing pushes the rapier in 1 in to prove that the parked switch works.
+- **Set both shed switches to trip about 15° before fully open.** The shed motor
+  drives through a freewheel. Past the fully open point, the pull of the warp can
+  spin the disc on and close the shed.
+- **The stop button doesn't cut the finger servo**, which has its own 5 V supply.
+  It moves only during `home`, `row`, `weave` and `finger`.
 
 ## Commands
 
 | Type | What it does |
 |---|---|
 | `!` | Stops everything now. No Enter needed |
-| `home` | Finds the beater and shed positions. Needed after every stop |
+| `home` | Raises the beater, pulls the rapier out, tests its switch and finds the shed. Needed after every stop |
 | `row` | Weaves one row |
 | `weave 20` | Weaves 20 rows |
 | `pause` | Stops after the current row |
@@ -62,10 +72,11 @@ Three things matter when you mount them:
 | `clear` | Clears a fault once you've fixed it |
 | `next a`, `next b` | Chooses the shed for the next row |
 | `jog shed 200` | Runs the shed motor for 200 ms. Also `down`, `up`, `wind` |
-| `jog shuttle -1` | Moves the shuttle 1 in left |
+| `jog rapier -1` | Pulls the rapier 1 in back out. Plus pushes it in |
+| `finger hold`, `finger off` | Moves the finger servo |
 | `set` | Lists the settings. `set NAME VALUE` changes one, `save` keeps them |
 
-`home`, `row` and `weave` wait 3 seconds before anything moves. `jog` moves at once.
+`home`, `row` and `weave` wait 3 seconds before anything moves. `jog` and `finger` move at once.
 
 ## Tuning, in order
 
@@ -73,18 +84,22 @@ No yarn, guards on, one hand on the red button.
 
 1. **Switches.** With motor power off, press each switch by hand and type `status`.
    Check that the right name appears. Unplug a switch: it should read as pressed.
-2. **Directions.** Turn motor power on. Put the shuttle at one end. Type
-   `jog up 100`, `jog down 100`, `jog shed 100`, `jog wind 100` and
-   `jog shuttle 1` (`-1` from the right end). `down` must lower the beater, and
-   `shuttle 1` must go right. If one is wrong, change its `FLIP_` line in `config.h`.
+2. **Directions.** Turn motor power on, with the rapier fully out. Type
+   `jog up 100`, `jog down 100`, `jog shed 100`, `jog wind 100` and `jog rapier 1`.
+   `down` must lower the beater, and `rapier 1` must go into the shed. If one is
+   wrong, change its `FLIP_` line in `config.h`.
 3. **Beater.** Try `jog down` with more time until the reed reaches the cloth line.
    Set `beat_down_ms` to that.
 4. **Winding.** Mark the roller, type `jog wind 2000`, and measure how much of its
    surface moved. Divide inches by 2 and set `wind_ips`.
-5. **Shuttle.** Set `travel_in` to the distance between the two switches. If
-   `jog shuttle 5` doesn't move 5 in, correct `steps_per_in`.
-6. **Home**, then `row` several times with no yarn, then with yarn.
-7. Set `rows_per_in` and `bobbin_rows` for your yarn. Then `set calibrated 1` and
+5. **Rapier.** If `jog rapier 5` doesn't move 5 in, correct `steps_per_in`. Set
+   `stroke_in` to the distance between its two switches. Start with
+   `set rapier_ips 2` and speed up only once it runs cleanly.
+6. **Finger.** Use `finger hold` and `finger off`, and adjust `finger_hold_us` and
+   `finger_off_us` until it holds the loop, and clears the rapier when off.
+7. **Home**, then `row` several times. With no yarn, `set weft_check 0` first, and
+   set it back to 1 before you thread the loom.
+8. Set `rows_per_in` for your yarn, counting each loop as one row. Then `set calibrated 1` and
    `save`. `weave` refuses to run until you do.
 
 For new cloth, `set wound_in 0`.
@@ -94,19 +109,22 @@ For new cloth, `set wound_in 0`.
 The program stops all motors and names the cause if:
 
 - motor power goes off
-- the shuttle doesn't leave, arrives too early, or doesn't arrive
+- the rapier doesn't leave, doesn't reach a switch, or reaches one too early
 - the beater doesn't leave the top or doesn't come back
 - the shed takes too long, turns past B, or changes speed by over 20%
 - a switch wire breaks (caught within a row or so)
+
+If the yarn breaks or runs out, it pulls the rapier out first and then stops. Press
+the stop button, thread it, clear the loose end, and type `next a` or `next b`.
 
 If the program itself hangs for a quarter second, the ESP32 turns the motors off
 and restarts. After any stop it stays still until you type `clear` (if it shows a
 fault), then `home`.
 
-It can't see a broken thread, an empty bobbin, a hand, or a shuttle that is
-pressing the switch but caught in the warp.
+It can't see a hand, a broken warp thread, or a loop the finger missed. Watch the
+right-hand edge for missed loops.
 
 ## Tests
 
 `./test/run.sh` runs the same sequence code against a simulated loom, with
-broken wires, jams, a dropped shuttle and a stop in every state.
+broken wires, jams, lost yarn and a stop in every state.
