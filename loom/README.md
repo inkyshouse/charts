@@ -34,6 +34,15 @@ worm gear holds them where they stopped.
   would press harder. Hit a red button, open the shield and push the rod forward. If
   it won't move, loosen the warp brake, then cut the warp threads.
 
+**The loom always stops with one rod pulled back under load.** Before you reach in to
+thread or mend, keep the shield shut and hands clear, and pull the release bar. Then
+unplug the loom. To latch the releases again, loosen the warp brake first, so each
+lever can reach its cable.
+
+**The cloth roller isn't guarded**, and it turns by itself while weaving. A stop
+doesn't make it let go. To free a hand, press a red button, loosen the warp brake,
+then lift the pawl or cut the cloth. Unplug the loom whenever nobody is with it.
+
 Keep shears and cutters for 3/32 in steel cable within reach. The release is
 unproven until it passes the full-load test in the build steps.
 
