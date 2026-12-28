@@ -19,6 +19,13 @@ even if the ESP32 is hung or unplugged.
 Before you build the frame around it, test the rapier on a bench:
 [BENCH_TEST.md](BENCH_TEST.md).
 
+**The red button doesn't release the beater.** It cuts the motor, but the worm gear
+holds the beater where it stopped. A trapped hand stays trapped until the power is
+back on and you type `clear`, then `jog up 300`. Keep hands out of the opening
+whenever motor power is on.
+
+**The winding crank turns by itself** while the loom weaves. Stay clear of it.
+
 ## Load it
 
 - **Arduino IDE:** install the "esp32" boards package, open
