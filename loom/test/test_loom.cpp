@@ -14,7 +14,7 @@ struct Sim : Hardware {
   float want[3] = {0}, pct[3] = {0};
   double shed_deg = 200, beat = 0, wound = 0, rapier = 0;  // shed A trips at 0, B at 180
   double shed_dps40 = 90; bool jam_rapier = false, yarn = true, power = true, has_b = false;
-  bool cut_a = false, cut_top = false, cut_park = false, cut_reach = false, jam_beat = false, jam_shed = false;
+  bool cut_a = false, cut_top = false, cut_park = false, cut_reach = false, top_stuck = false, jam_beat = false, jam_shed = false;
   double steps = 0, sps = 0; int sdir = 1; bool hold = false;
   bool bench = false, fing = false, loop = false; std::string log; int beats = 0; bool was_down = false; std::vector<char> sheds;
 
@@ -36,7 +36,7 @@ struct Sim : Hardware {
   bool atB() const { return phase() >= 180 && phase() < 205; }
   Inputs inputs() const {
     Inputs i{}; i.power = power; i.shed_a = atA() || cut_a; i.has_shed_b = has_b; i.shed_b = atB();
-    i.beater_up = beat < 0.05 || cut_top; i.parked = rapier < 0.1 || cut_park; i.reached = rapier > 43.8 || cut_reach; i.weft = yarn;
+    i.beater_up = (fabs(beat) < 0.05 && !top_stuck) || cut_top; i.parked = rapier < 0.1 || cut_park; i.reached = rapier > 43.8 || cut_reach; i.weft = yarn;
     return i;
   }
   // Open wide enough, and not past dead center (15 deg after each switch point),
@@ -50,11 +50,12 @@ struct Sim : Hardware {
     if (power) {
       CHECK(!(pct[SHED] && in_warp), "shed turned with the rapier in the threads");
       CHECK(!(pct[BEAT] > 0 && in_warp), "beater came down on the rapier");
-      CHECK(!(steps > 0 && beat > 0.05), "rapier moved with the beater down");
-      CHECK(!(pct[WIND] && beat > 0.05), "wound on with the beater down");
+      CHECK(!(steps > 0 && fabs(beat) > 0.05), "rapier moved with the beater down");
+      CHECK(!(pct[WIND] && fabs(beat) > 0.05), "wound on with the beater down");
       if (!jam_shed) shed_deg += shed_dps40 * pct[SHED] / 40 / 1000;
-      if (!jam_beat) beat += pct[BEAT] / 40 * 5.0 / 1000;
-      if (beat < 0) beat = 0; if (beat > 3.6) beat = 3.6;
+      if (!jam_beat) beat += pct[BEAT] / 40 * 5.0 / 1000;  // cable drum: below 0 it winds backward and pulls down again
+      if (beat < -3.6) beat = -3.6; if (beat > 3.6) beat = 3.6;
+      CHECK(beat > -0.4, "unwound past the top and pulled the beater down");
       wound += pct[WIND] / 40 * 0.28 / 1000;
       if (steps > 0) {
         double d = sps / 1000; if (d > steps) d = steps; steps -= d;
@@ -66,6 +67,9 @@ struct Sim : Hardware {
         if (was < 20 && rapier >= 20) sheds.push_back(!shedOpen() ? '?' : phase() < 14 ? 'a' : 'b');
         if (rapier > 44.3) rapier = 44.3; if (rapier < -0.3) rapier = -0.3;
       }
+    }
+    if (!jam_beat && (!power || !want[BEAT])) {  // springs lift it: fast with the clutch open, slowly against the motor
+      double r = (power ? 2.0 : 8.0) / 1000; beat = fabs(beat) <= r ? 0 : beat - (beat > 0 ? r : -r);
     }
     bool down = beat > 1; if (down && !was_down) { beats++; if (loom.state == Loom::BEAT_DOWN) CHECK(shedOpen() && !fing, "beat too soon"); } was_down = down;
     loom.tick(now, inputs());
@@ -138,6 +142,19 @@ int main() {
   faultCase("shed chain breaks", "Shed", [](Sim& s) { s.jam_shed = true; }, L::RAPIER_IN);
   faultCase("top switch wire", "did not leave the top", [](Sim& s) { s.cut_top = true; }, L::RAPIER_IN);
   faultCase("shed switch wire", "Shed", [](Sim& s) { s.cut_a = true; }, L::RAPIER_IN);
+
+  faultCase("top switch stuck", "did not return", [](Sim& s) { s.top_stuck = true; }, L::BEAT_DOWN);
+  { Sim s; s.beat = 2; s.top_stuck = true; s.step(); s.type("home"); s.run(); CHECK(s.loom.state == L::FAULT, "homed with a stuck top switch"); }
+  // Stop, or shield opened, with the beater down: it rises and stays put, or the operator is warned
+  for (int soft = 0; soft < 2; soft++) for (int stuck = 0; stuck < 2; stuck++) {
+    Sim s; s.ready(); s.type("weave 3"); while (!(s.loom.state == L::BEAT_DOWN && s.beat > 2)) s.step();
+    s.jam_beat = stuck; if (soft) s.loom.stopNow(); else s.power = false;
+    for (int i = 0; i < 3000; i++) s.step();
+    CHECK(stuck ? s.beat > 2 : s.beat == 0, "beater at %.1f", s.beat);
+    CHECK(s.said(soft ? "BEATER IS STILL DOWN" : "DID NOT RISE") == !!stuck, "warning %d %d: %s", soft, stuck, s.log.c_str());
+    s.power = true; for (int i = 0; i < 3000; i++) s.step(); CHECK(s.quiet() && !s.loom.moving(), "moved when the shield closed");
+  }
+  { Sim s; s.step(); s.type("jog up 3000"); CHECK(!s.loom.moving(), "jogged up at the top"); s.beat = 2; s.step(); s.type("jog up 3000"); s.run(); CHECK(fabs(s.beat) < 0.1, "jog up overran to %.1f", s.beat); }
 
   // Stop button and '!' in every moving state, then recovery
   for (int st = L::COUNTDOWN; st <= L::WINDING; st++) for (int soft = 0; soft < 2; soft++) {

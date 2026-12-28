@@ -19,12 +19,14 @@ even if the ESP32 is hung or unplugged.
 Before you build the frame around it, test the rapier on a bench:
 [BENCH_TEST.md](BENCH_TEST.md).
 
-**The red button doesn't release the beater.** It cuts the motor, but the worm gear
-holds the beater where it stopped. A trapped hand stays trapped until the power is
-back on and you type `clear`, then `jog up 300`. Keep hands out of the opening
-whenever motor power is on.
+**The beater is meant to rise by itself when power is cut.** Pressing either red
+button, or opening the front shield, cuts motor power. That opens the clutch, and
+springs lift the beater. Typing `!` stops the motors but leaves the clutch gripping,
+so to free a trapped hand, use a red button. If the beater stays down for 2 seconds
+after a stop, the program warns you.
 
-**The winding crank turns by itself** while the loom weaves. Stay clear of it.
+**The winding crank turns by itself** while the loom weaves. Take its handle off
+before you turn motor power on.
 
 ## Load it
 
@@ -43,7 +45,7 @@ is fed from before the relay. Nothing moves until you type a command.
 |---|---|---|
 | Wind motor speed, direction | 25, 26 | 10 kΩ from each to ground |
 | Shed motor speed, direction | 27, 14 | 10 kΩ from each to ground |
-| Beater motor speed, direction | 32, 33 | 10 kΩ from each to ground |
+| Beater motor speed, direction | 32, 33 | 10 kΩ from each to ground. Its driver must coast, not brake, at zero speed |
 | Rapier stepper step, direction, enable | 18, 19, 21 | If the driver's enable works the other way, flip `STEPPER_ON_LEVEL` |
 | Shed A, shed B switches | 22, 4 | |
 | Beater top switch | 23 | |
@@ -52,6 +54,8 @@ is fed from before the relay. Nothing moves until you type a command.
 | Yarn sensor | 34 | Closed while the yarn is taut. Needs 10 kΩ to 3.3 V |
 | Finger servo signal | 5 | 5 V supply. It may twitch at power-up |
 | Motor power sense | 13 | From the relay output, divided down to 3.3 V |
+| Both red buttons, shield switch | none | In series with the relay coil, so they work without the program |
+| Beater clutch | none | Fed from the relay output through its own fuse, never from the ESP32 |
 
 Pins 16 and 17 are not free on ESP32-WROVER boards. Use a WROOM board.
 
@@ -74,7 +78,7 @@ Four things matter when you mount them:
 | Type | What it does |
 |---|---|
 | `!` | Stops everything now. No Enter needed |
-| `home` | Raises the beater, pulls the rapier out, tests its switch and finds the shed. Needed after every stop |
+| `home` | Checks that the springs have raised the beater, pulls the rapier out, tests its switch and finds the shed. Needed after every stop |
 | `row` | Weaves one row |
 | `weave 20` | Weaves 20 rows |
 | `bench 10` | Runs 10 rapier strokes with the finger, and nothing else. **Never with a warp on the loom** |
@@ -91,7 +95,7 @@ Four things matter when you mount them:
 
 ## Tuning, in order
 
-No yarn, guards on, one hand on the red button.
+No yarn, guards on, shield closed, crank handle off, one hand on a red button.
 
 1. **Switches.** With motor power off, press each switch by hand and type `status`.
    Check that the right name appears. Unplug a switch: it should read as pressed.
@@ -100,7 +104,14 @@ No yarn, guards on, one hand on the red button.
    `down` must lower the beater, and `rapier 1` must go into the shed. If one is
    wrong, change its `FLIP_` line in `config.h`.
 3. **Beater.** Try `jog down` with more time until the reed reaches the cloth line.
-   Set `beat_down_ms` to that.
+   Set `beat_down_ms` to that. Between tries, `jog up 3000` returns it: it stops by
+   itself at the top. Then do these tests, with hands clear. **Don't weave until the
+   beater passes all of them:**
+   - `jog down` with that time, and press the right red button as it reaches the
+     bottom. The beater must rise by itself. Repeat with the left button, and again
+     by opening the shield.
+   - Close the shield. Nothing may move until you press reset and type a command.
+   - Unplug the ESP32 with the beater down, then press a red button. It must rise.
 4. **Winding.** Mark the roller, type `jog wind 2000`, and measure how much of its
    surface moved. Divide inches by 2 and set `wind_ips`.
 5. **Rapier.** If `jog rapier 5` doesn't move 5 in, correct `steps_per_in`. Set
@@ -119,7 +130,7 @@ For new cloth, `set wound_in 0`.
 
 The program stops all motors and names the cause if:
 
-- motor power goes off
+- motor power goes off, because of a red button, the open shield or the relay
 - the rapier doesn't leave, doesn't reach a switch, or reaches one too early
 - the beater doesn't leave the top or doesn't come back
 - the shed takes too long, turns past B, or changes speed by over 20%

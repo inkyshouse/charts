@@ -7,6 +7,11 @@
 // Interlocks: the beater comes down and the shed turns only with the rapier
 // seen fully out ("parked"); the rapier moves only with the beater at the top.
 // Homing proves the parked switch works before it trusts it.
+//
+// Springs lift the beater. The motor pulls it down through a clutch that lets go
+// when motor power is lost, and only unwinds the cable on the way up. The cable
+// is on a drum, so unwinding too far would pull the beater down again: every
+// unwinding move is cut off at the top switch and after a set time.
 #pragma once
 #include <math.h>
 #include <stdarg.h>
@@ -74,7 +79,8 @@ struct Inputs {
 enum Motor { SHED, BEAT, WIND };
 
 struct Hardware {
-  // Percent. BEAT: + pulls the beater down, - returns it to the top.
+  // Percent. BEAT: + pulls the beater down, - unwinds the cable so springs can lift it.
+  // At 0 the BEAT driver must coast, not brake.
   virtual void motor(Motor m, float pct) = 0;
   virtual void rapierMove(long steps, float steps_per_s) = 0;  // + is into the shed; ramps itself
   virtual void rapierStop() = 0;                                // stop at once
@@ -103,17 +109,24 @@ class Loom {
 
   void tick(uint32_t now_ms, const Inputs& i) {
     now = now_ms; in = i;
-    if (moving() && !in.power) { halt("Motor power is off (stop button or relay)."); return; }
+    if (moving() && !in.power) { halt("Motor power is off: a stop button, the open shield, or the relay."); return; }
     if (homed && !in.power) { homed = false; }
     if (moving() && in.parked && in.reached) { halt("Parked and reach switches both read pressed. Check for a broken wire."); return; }
 
     switch (state) {
-      case IDLE: case FAULT: break;
+      case IDLE: case FAULT:
+        if (in.beater_up) watch_beater = false;
+        else if (watch_beater && since() >= 2000) {
+          watch_beater = false;
+          hw.say(in.power ? "WARNING: THE BEATER IS STILL DOWN. Press a red button to release it. Do not reach in."
+                          : "WARNING: THE BEATER DID NOT RISE. Do not reach in. Check its springs, cable and clutch.");
+        }
+        break;
       case COUNTDOWN: if (since() >= 3000) begin(); break;
 
       case HOME_BEATER:
         if (in.beater_up) { hw.motor(BEAT, 0); homeRapier(); }
-        else if (since() > set.beat_max_ms) halt("Beater did not reach the top.");
+        else if (since() > set.beat_max_ms) halt("Beater is not at the top. Press a red button to release it, and check its switch.");
         break;
       // Pull the rapier out, push it in an inch to see the switch let go, and
       // pull it back. A broken switch wire can't pass this.
@@ -175,6 +188,7 @@ class Loom {
       case BEAT_UP:
         if (in.beater_up) { hw.motor(BEAT, 0); rowDone(); }
         else if (since() > set.beat_max_ms) halt("Beater did not return to the top.");
+        else if (since() >= 0.7f * set.beat_down_ms) hw.motor(BEAT, 0);  // springs do the rest
         break;
 
       case WINDING:
@@ -198,7 +212,7 @@ class Loom {
         break;
 
       case JOG:
-        if (jog_rapier ? !hw.rapierLeft() : since() >= jog_ms) { allOff(); state = IDLE; hw.say("Jog done."); }
+        if (jog_rapier ? !hw.rapierLeft() : since() >= jog_ms || (jog_up && in.beater_up)) { allOff(); enter(IDLE); watch_beater = jog_up; hw.say("Jog done."); }
         break;
     }
   }
@@ -270,6 +284,7 @@ class Loom {
   uint32_t now = 0, t0 = 0;
   float turn_ms = 0, due_in = 0, wind_ms = 0, jog_ms = 0;
   long rows_left = 0, strokes = 0;
+  bool watch_beater = false, jog_up = false;
   bool left_a = false, left_b = false, jog_rapier = false, check_cloth = false, let_go = false, weft_lost = false, crossing = false;
   char shed_to = 'a';
   uint32_t slack_since = 0;
@@ -292,13 +307,13 @@ class Loom {
   void halt(const char* why) {
     allOff();
     if (job != DO_BENCH && state >= SHED_MOVE && state <= BEAT_UP) check_cloth = true;
-    state = FAULT; homed = false; shed_at = '?'; rows_left = 0;
+    enter(FAULT); watch_beater = true; homed = false; shed_at = '?'; rows_left = 0;
     snprintf(fault, sizeof fault, "%s", why);
     sayf("STOPPED: %s", why);
   }
 
   void start(Job j, long n) {
-    if (!in.power) { hw.say("Motor power is off. Release the stop button and press reset."); return; }
+    if (!in.power) { hw.say("Motor power is off. Close the shield, release both stop buttons, then press reset."); return; }
     if (j == DO_WEAVE) {
       if (!homed) { hw.say("Type home first."); return; }
       if (check_cloth) { hw.say("The last row was cut short. Look at the cloth, then type next a or next b."); return; }
@@ -320,8 +335,7 @@ class Loom {
     if (job == DO_BENCH) { homed = false; hw.finger(false); homeRapier(); }
     else if (job == DO_HOME) {
       homed = false;
-      if (!in.beater_up) hw.motor(BEAT, -set.beat_pct);
-      enter(HOME_BEATER);
+      enter(HOME_BEATER);  // springs lift it; unwinding from an unknown spot could pull it down
     } else openShed();
   }
 
@@ -458,7 +472,8 @@ class Loom {
 
   void jog(const char* what, const char* amount) {
     float x = amount ? atof(amount) : 0;
-    if (!in.power) { hw.say("Motor power is off."); return; }
+    if (!in.power) { hw.say("Motor power is off. Close the shield, release both stop buttons, then press reset."); return; }
+    jog_up = false;
     if (is(what, "rapier")) {
       if (!in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
       if (!(fabsf(x) > 0 && fabsf(x) <= 5)) { hw.say("Inches, up to 5. Plus is into the shed: jog rapier -1"); return; }
@@ -471,7 +486,8 @@ class Loom {
     if (!shed && !down && !up && !wind) { hw.say("Jog what? shed, down, up, wind or rapier"); return; }
     if ((shed || down) && !in.parked) { hw.say("Rapier must be fully out first: jog rapier -1"); return; }
     if (shed && !in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
-    homed = false; jog_rapier = false; jog_ms = x;
+    if (up && in.beater_up) { hw.say("Beater is already at the top."); return; }
+    homed = false; jog_rapier = false; jog_ms = x; jog_up = up;
     if (shed) hw.motor(SHED, set.shed_pct);
     if (down) hw.motor(BEAT, set.beat_pct);
     if (up) hw.motor(BEAT, -set.beat_pct);
