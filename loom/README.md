@@ -16,6 +16,9 @@ or a real loom, so follow the tuning order below.
 the button before you put your hands in the loom. The button must cut motor power
 even if the ESP32 is hung or unplugged.
 
+Before you build the frame around it, test the rapier on a bench:
+[BENCH_TEST.md](BENCH_TEST.md).
+
 ## Load it
 
 - **Arduino IDE:** install the "esp32" boards package, open
@@ -57,7 +60,7 @@ Four things matter when you mount them:
   drives through a freewheel. Past the fully open point, the pull of the warp can
   spin the disc on and close the shed.
 - **The stop button doesn't cut the finger servo**, which has its own 5 V supply.
-  It moves only during `home`, `row`, `weave` and `finger`.
+  It moves only during `home`, `row`, `weave`, `bench` and `finger`.
 
 ## Commands
 
@@ -67,6 +70,7 @@ Four things matter when you mount them:
 | `home` | Raises the beater, pulls the rapier out, tests its switch and finds the shed. Needed after every stop |
 | `row` | Weaves one row |
 | `weave 20` | Weaves 20 rows |
+| `bench 10` | Runs 10 rapier strokes with the finger, and nothing else. **Never with a warp on the loom** |
 | `pause` | Stops after the current row |
 | `status` | Shows the state and which switches are pressed |
 | `clear` | Clears a fault once you've fixed it |
@@ -76,7 +80,7 @@ Four things matter when you mount them:
 | `finger hold`, `finger off` | Moves the finger servo |
 | `set` | Lists the settings. `set NAME VALUE` changes one, `save` keeps them |
 
-`home`, `row` and `weave` wait 3 seconds before anything moves. `jog` and `finger` move at once.
+`home`, `row`, `weave` and `bench` wait 3 seconds before anything moves. `jog` and `finger` move at once.
 
 ## Tuning, in order
 
@@ -121,7 +125,8 @@ If the program itself hangs for a quarter second, the ESP32 turns the motors off
 and restarts. After any stop it stays still until you type `clear` (if it shows a
 fault), then `home`.
 
-It can't see a hand, a broken warp thread, or a loop the finger missed. Watch the
+It can't see a hand, a broken warp thread, or a loop the finger missed. It can't feel
+a jammed rapier either: the motor keeps pushing until the stroke's time is up. Watch the
 right-hand edge for missed loops.
 
 ## Tests

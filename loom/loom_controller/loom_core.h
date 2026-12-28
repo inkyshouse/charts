@@ -89,7 +89,8 @@ class Loom {
  public:
   enum State { IDLE, COUNTDOWN, HOME_BEATER, HOME_RETRACT, HOME_TEST_OUT, HOME_TEST_BACK,
                HOME_SHED, HOME_TURN, SHED_MOVE, RAPIER_IN, IN_CREEP, FINGER_ON, RAPIER_OUT,
-               OUT_CREEP, FINGER_OFF, BEAT_DOWN, BEAT_HOLD, BEAT_UP, WINDING, JOG, FAULT };
+               OUT_CREEP, FINGER_OFF, BEAT_DOWN, BEAT_HOLD, BEAT_UP, WINDING, JOG,
+               BENCH_LOOK, BENCH_DROP, FAULT };
 
   Settings set;
   State state = IDLE;
@@ -128,7 +129,10 @@ class Loom {
         break;
       case HOME_TEST_BACK:
         if (!beaterStillUp()) break;
-        if (in.parked) { hw.rapierStop(); hw.finger(false); turnShed(HOME_SHED); }
+        if (in.parked) {
+          hw.rapierStop(); hw.finger(false);
+          if (job == DO_BENCH) startIn(); else turnShed(HOME_SHED);
+        }
         else if (!hw.rapierLeft()) halt("Rapier did not park again.");
         break;
       case HOME_SHED:
@@ -181,6 +185,18 @@ class Loom {
         }
         break;
 
+      // Bench test: rapier and finger only, no shed, beater or winding.
+      case BENCH_LOOK:  // time to see whether the finger has the loop
+        if (parkedStill() && since() >= 2000) { hw.finger(false); enter(BENCH_DROP); }
+        break;
+      case BENCH_DROP:
+        if (!parkedStill() || since() < set.finger_ms + 1000) break;
+        strokes++; rows_left--;
+        sayf("Stroke %ld done.", strokes);
+        if (rows_left > 0) startIn();
+        else { hw.rapierHold(false); state = IDLE; hw.say("Bench run finished."); }
+        break;
+
       case JOG:
         if (jog_rapier ? !hw.rapierLeft() : since() >= jog_ms) { allOff(); state = IDLE; hw.say("Jog done."); }
         break;
@@ -223,6 +239,11 @@ class Loom {
       if (set.calibrated < 1) { hw.say("Tune the loom first (see the guide), then: set calibrated 1"); return; }
       return start(DO_WEAVE, n);
     }
+    if (is(cmd, "bench")) {
+      long n = a ? atol(a) : 0;
+      if (n < 1 || n > 200) { hw.say("Say how many strokes, up to 200, like: bench 10. Never with a warp on the loom."); return; }
+      return start(DO_BENCH, n);
+    }
     if (is(cmd, "jog")) return jog(a, b);
     hw.say("Unknown command. Type help.");
   }
@@ -232,7 +253,8 @@ class Loom {
   void status() {
     static const char* names[] = {"idle", "counting down", "homing beater", "homing rapier", "homing rapier", "homing rapier",
       "homing shed", "timing shed", "opening shed", "rapier going in", "rapier going in", "finger catching the loop",
-      "rapier coming out", "rapier coming out", "finger letting go", "beating", "beating", "beating", "winding on", "jogging", "FAULT"};
+      "rapier coming out", "rapier coming out", "finger letting go", "beating", "beating", "beating", "winding on", "jogging",
+      "bench: check the loop", "bench: loop dropped", "FAULT"};
     sayf("%s | power %s | %s | rows %ld | shed %c, next %c | cloth %.1f in", names[state], in.power ? "on" : "OFF",
          homed ? "homed" : "not homed", rows, shed_at, next_shed, set.wound_in + due_in);
     sayf("Switches pressed: %s%s%s%s%s| yarn %s", in.shed_a ? "shed-a " : "", in.has_shed_b && in.shed_b ? "shed-b " : "",
@@ -241,13 +263,13 @@ class Loom {
   }
 
  private:
-  enum Job { DO_HOME, DO_WEAVE };
+  enum Job { DO_HOME, DO_WEAVE, DO_BENCH };
   Hardware& hw;
   Inputs in{};
   Job job = DO_HOME;
   uint32_t now = 0, t0 = 0;
   float turn_ms = 0, due_in = 0, wind_ms = 0, jog_ms = 0;
-  long rows_left = 0;
+  long rows_left = 0, strokes = 0;
   bool left_a = false, left_b = false, jog_rapier = false, check_cloth = false, let_go = false, weft_lost = false, crossing = false;
   char shed_to = 'a';
   uint32_t slack_since = 0;
@@ -269,7 +291,7 @@ class Loom {
   }
   void halt(const char* why) {
     allOff();
-    if (state >= SHED_MOVE && state <= BEAT_UP) check_cloth = true;
+    if (job != DO_BENCH && state >= SHED_MOVE && state <= BEAT_UP) check_cloth = true;
     state = FAULT; homed = false; shed_at = '?'; rows_left = 0;
     snprintf(fault, sizeof fault, "%s", why);
     sayf("STOPPED: %s", why);
@@ -284,13 +306,19 @@ class Loom {
       if (!in.parked) { homed = false; hw.say("Rapier is not fully out. Type home."); return; }
       if (set.weft_check > 0 && !in.weft) { hw.say("No tension on the yarn. Thread it, then try again."); return; }
     }
+    if (j == DO_BENCH) {
+      if (!in.beater_up) { hw.say("Beater must be at the top first."); return; }
+      if (set.weft_check > 0 && !in.weft) { hw.say("No tension on the yarn. Thread it, or: set weft_check 0"); return; }
+      strokes = 0;
+    }
     job = j; rows_left = n;
     hw.say("MOVING IN 3 SECONDS. Hands clear. Type ! to stop.");
     enter(COUNTDOWN);
   }
   void begin() {
     hw.rapierHold(true);
-    if (job == DO_HOME) {
+    if (job == DO_BENCH) { homed = false; hw.finger(false); homeRapier(); }
+    else if (job == DO_HOME) {
       homed = false;
       if (!in.beater_up) hw.motor(BEAT, -set.beat_pct);
       enter(HOME_BEATER);
@@ -391,6 +419,11 @@ class Loom {
     }
     if (in.parked) {
       hw.rapierStop();
+      if (weft_lost && job == DO_BENCH) {
+        hw.rapierHold(false); state = IDLE; rows_left = 0;
+        sayf("The yarn went slack, broke or ran out after %ld full strokes.", strokes); return;
+      }
+      if (job == DO_BENCH) { enter(BENCH_LOOK); return; }
       if (weft_lost) {
         hw.rapierHold(false); state = IDLE; check_cloth = true; hw.save(set);
         sayf("The yarn broke or ran out in shed %c. %ld rows were left. Press the stop button, thread it and clear the loose end.", shed_at, rows_left);
@@ -462,7 +495,7 @@ class Loom {
   }
   void help() {
     hw.say("!  stop everything now");
-    hw.say("home | row | weave N | pause | status | clear");
+    hw.say("home | row | weave N | bench N | pause | status | clear");
     hw.say("next a, next b   choose the shed for the next row");
     hw.say("jog shed|down|up|wind MS   jog rapier INCHES");
     hw.say("finger hold | finger off");

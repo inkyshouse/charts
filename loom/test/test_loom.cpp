@@ -16,7 +16,7 @@ struct Sim : Hardware {
   double shed_dps40 = 90; bool jam_rapier = false, yarn = true, power = true, has_b = false;
   bool cut_a = false, cut_top = false, cut_park = false, cut_reach = false, jam_beat = false, jam_shed = false;
   double steps = 0, sps = 0; int sdir = 1; bool hold = false;
-  bool fing = false, loop = false; std::string log; int beats = 0; bool was_down = false; std::vector<char> sheds;
+  bool bench = false, fing = false, loop = false; std::string log; int beats = 0; bool was_down = false; std::vector<char> sheds;
 
   void motor(Motor m, float p) override { want[m] = p; if (p == 0) pct[m] = 0; }
   void rapierMove(long s, float v) override { steps = labs(s); sdir = s > 0 ? 1 : -1; sps = v; }
@@ -58,7 +58,7 @@ struct Sim : Hardware {
       wound += pct[WIND] / 40 * 0.28 / 1000;
       if (steps > 0) {
         double d = sps / 1000; if (d > steps) d = steps; steps -= d;
-        if (loom.state == Loom::RAPIER_IN && rapier > 1.5) CHECK(shedOpen(), "rapier went in with the shed at %.0f deg", phase());
+        if (loom.state == Loom::RAPIER_IN && rapier > 1.5 && !bench) CHECK(shedOpen(), "rapier went in with the shed at %.0f deg", phase());
         if (sdir > 0 && rapier > 42 && loom.state != Loom::JOG) CHECK(!fing, "rapier ran into the finger");
         if (sdir < 0 && rapier > 43 && loom.state == Loom::RAPIER_OUT) { CHECK(fing, "nothing held the loop"); loop = fing; }
         double was = rapier;
@@ -106,6 +106,15 @@ int main() {
   { Sim s; s.rapier = 25; s.beat = 2; s.step(); s.type("home"); s.run(); CHECK(s.loom.homed && s.rapier < 0.2, "home from mid-shed: %s", s.log.c_str()); }
   { Sim s; s.rapier = 25; s.cut_park = true; s.step(); s.type("home"); s.run(); CHECK(!s.loom.homed && s.said("did not let go"), "homed on a broken parked switch: %s", s.log.c_str()); }
   { Sim s; s.ready(); s.type("weave 9"); while (s.loom.rows < 2 || s.loom.state != Loom::RAPIER_IN) s.step(); s.type("pause"); s.run(); CHECK(s.loom.rows == 3 && s.loom.homed, "pause gave %ld rows", s.loom.rows); }
+
+  // Bench rig: shed switches unwired (read pressed), beater switch unwired, no home
+  { Sim s; s.cut_a = s.cut_top = true; s.step(); s.bench = true; s.type("bench 5"); s.run();
+    CHECK(s.loom.state == Loom::IDLE && s.said("Stroke 5 done") && s.rapier < 0.2 && !s.fing, "bench: %s", s.log.c_str());
+    CHECK(s.shed_deg == 200 && s.beats == 0 && s.wound == 0 && !s.loom.homed && s.loom.rows == 0, "bench moved the loom"); }
+  { Sim s; s.cut_a = s.cut_top = true; s.rapier = 20; s.step(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step();
+    s.yarn = false; s.run(); CHECK(s.said("after 2 full") && s.rapier < 0.2, "bench yarn: %s", s.log.c_str()); }
+  { Sim s; s.cut_a = s.cut_top = true; s.step(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step(); while (s.rapier < 20) s.step();
+    s.jam_rapier = true; s.run(); CHECK(s.loom.state == Loom::FAULT, "bench jam"); s.jam_rapier = false; s.type("clear"); s.bench = true; s.type("bench 1"); s.run(); CHECK(s.loom.state == Loom::IDLE, "bench again: %s", s.log.c_str()); }
 
   // Refusals
   { Sim s; s.step(); s.type("weave 5"); CHECK(!s.loom.moving() && s.said("Tune"), "wove untuned"); s.type("row"); CHECK(!s.loom.moving(), "row before home"); }
