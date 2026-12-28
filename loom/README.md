@@ -25,6 +25,14 @@ springs lift the beater. Typing `!` stops the motors but leaves the clutch gripp
 so to free a trapped hand, use a red button. If the beater stays down for 2 seconds
 after a stop, the program warns you.
 
+**The red buttons and the shield don't release the heddle rods.** The shed motor's
+worm gear holds them where they stopped. Never reach in through the gap above the
+shield door while motor power is on. Keep cutters for 3/32 in steel cable within
+reach: cutting that harness's shed cable is meant to free a caught hand.
+
+**One relay is behind every stop.** If its contact welds shut, no stop works and the
+program can't tell. Test both buttons and the shield before every session.
+
 **The winding crank turns by itself** while the loom weaves. Take its handle off
 before you turn motor power on.
 
