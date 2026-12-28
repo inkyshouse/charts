@@ -10,7 +10,7 @@ static int fails = 0, checks = 0;
 
 struct Sim : Hardware {
   Loom loom{*this};
-  uint32_t now = 0;
+  uint32_t now = 0; int on_ms = 0;
   float want[3] = {0}, pct[3] = {0};
   double shed_deg = 200, beat = 0, wound = 0, rapier = 0;  // shed A trips at 0, B at 180
   double shed_dps40 = 90; bool jam_rapier = false, yarn = true, power = true, has_b = false;
@@ -40,13 +40,16 @@ struct Sim : Hardware {
     return i;
   }
   // Open wide enough, and not past dead center (15 deg after each switch point),
-  // where the warp could spin the disc on through its freewheel.
+  // where the warp pulls the disc onward.
   bool shedOpen() const { double p = phase(); return p < 14 || (p > 172 && p < 194); }
   bool quiet() const { return !want[0] && !want[1] && !want[2] && steps <= 0; }
   void step() {
     now++;
     for (int m = 0; m < 3; m++) if (want[m]) { float g = want[m] / RAMP_MS; pct[m] += g; if (fabsf(pct[m]) > fabsf(want[m])) pct[m] = want[m]; }
     bool in_warp = rapier > 1.5;  // parked tip clears the threads by 1.5 in
+    CHECK(want[SHED] >= 0, "shed motor driven backward");
+    on_ms = power ? on_ms + 1 : 0;
+    if (power && on_ms < 250) CHECK(quiet() && !hold, "a driver was enabled before its capacitors charged");
     if (power) {
       CHECK(!(pct[SHED] && in_warp), "shed turned with the rapier in the threads");
       CHECK(!(pct[BEAT] > 0 && in_warp), "beater came down on the rapier");
@@ -56,7 +59,7 @@ struct Sim : Hardware {
       if (!jam_beat) beat += pct[BEAT] / 40 * 5.0 / 1000;  // cable drum: below 0 it winds backward and pulls down again
       if (beat < -3.6) beat = -3.6; if (beat > 3.6) beat = 3.6;
       CHECK(beat > -0.4, "unwound past the top and pulled the beater down");
-      wound += pct[WIND] / 40 * 0.28 / 1000;
+      wound += pct[WIND] / 40 * 0.14 / 1000;
       if (steps > 0) {
         double d = sps / 1000; if (d > steps) d = steps; steps -= d;
         if (loom.state == Loom::RAPIER_IN && rapier > 1.5 && !bench) CHECK(shedOpen(), "rapier went in with the shed at %.0f deg", phase());
@@ -77,7 +80,8 @@ struct Sim : Hardware {
   }
   void type(const char* c) { char b[80]; snprintf(b, sizeof b, "%s", c); loom.command(b); }
   void run(uint32_t ms = 1500000) { uint32_t end = now + ms; do step(); while (loom.moving() && now < end); CHECK(!loom.moving(), "never finished"); }
-  void ready() { step(); type("home"); run(); type("set calibrated 1"); }
+  void wake() { for (int i = 0; i < 310; i++) step(); type("latched"); }
+  void ready() { wake(); type("home"); run(); type("set calibrated 1"); }
   bool said(const char* t) const { return log.find(t) != std::string::npos; }
 };
 
@@ -107,25 +111,32 @@ int main() {
     CHECK(s.loom.state == Loom::IDLE && s.said("ran out") && s.rapier < 0.2 && s.loom.rows == 2 && b == 2, "yarn out: %s", s.log.c_str());
     s.type("weave 4"); CHECK(!s.loom.moving(), "wove without asking"); s.type("next a"); s.type("weave 4"); CHECK(!s.loom.moving(), "wove with no yarn");
     s.yarn = true; s.step(); s.type("weave 4"); s.run(); CHECK(s.loom.rows == 6, "after threading: %s", s.log.c_str()); }
-  { Sim s; s.rapier = 25; s.beat = 2; s.step(); s.type("home"); s.run(); CHECK(s.loom.homed && s.rapier < 0.2, "home from mid-shed: %s", s.log.c_str()); }
-  { Sim s; s.rapier = 25; s.cut_park = true; s.step(); s.type("home"); s.run(); CHECK(!s.loom.homed && s.said("did not let go"), "homed on a broken parked switch: %s", s.log.c_str()); }
+  { Sim s; s.rapier = 25; s.beat = 2; s.wake(); s.type("home"); s.run(); CHECK(s.loom.homed && s.rapier < 0.2, "home from mid-shed: %s", s.log.c_str()); }
+  { Sim s; s.rapier = 25; s.cut_park = true; s.wake(); s.type("home"); s.run(); CHECK(!s.loom.homed && s.said("did not let go"), "homed on a broken parked switch: %s", s.log.c_str()); }
   { Sim s; s.ready(); s.type("weave 9"); while (s.loom.rows < 2 || s.loom.state != Loom::RAPIER_IN) s.step(); s.type("pause"); s.run(); CHECK(s.loom.rows == 3 && s.loom.homed, "pause gave %ld rows", s.loom.rows); }
 
   // Bench rig: shed switches unwired (read pressed), beater switch unwired, no home
-  { Sim s; s.cut_a = s.cut_top = true; s.step(); s.bench = true; s.type("bench 5"); s.run();
+  { Sim s; s.cut_a = s.cut_top = true; s.wake(); s.bench = true; s.type("bench 5"); s.run();
     CHECK(s.loom.state == Loom::IDLE && s.said("Stroke 5 done") && s.rapier < 0.2 && !s.fing, "bench: %s", s.log.c_str());
     CHECK(s.shed_deg == 200 && s.beats == 0 && s.wound == 0 && !s.loom.homed && s.loom.rows == 0, "bench moved the loom"); }
-  { Sim s; s.cut_a = s.cut_top = true; s.rapier = 20; s.step(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step();
+  { Sim s; s.cut_a = s.cut_top = true; s.rapier = 20; s.wake(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step();
     s.yarn = false; s.run(); CHECK(s.said("after 2 full") && s.rapier < 0.2, "bench yarn: %s", s.log.c_str()); }
-  { Sim s; s.cut_a = s.cut_top = true; s.step(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step(); while (s.rapier < 20) s.step();
+  { Sim s; s.cut_a = s.cut_top = true; s.wake(); s.bench = true; s.type("bench 9"); while (!s.said("Stroke 2")) s.step(); while (s.rapier < 20) s.step();
     s.jam_rapier = true; s.run(); CHECK(s.loom.state == Loom::FAULT, "bench jam"); s.jam_rapier = false; s.type("clear"); s.bench = true; s.type("bench 1"); s.run(); CHECK(s.loom.state == Loom::IDLE, "bench again: %s", s.log.c_str()); }
 
   // Refusals
-  { Sim s; s.step(); s.type("weave 5"); CHECK(!s.loom.moving() && s.said("Tune"), "wove untuned"); s.type("row"); CHECK(!s.loom.moving(), "row before home"); }
-  { Sim s; s.power = false; s.step(); s.type("home"); CHECK(!s.loom.moving(), "homed without power"); }
-  { Sim s; s.rapier = 20; s.step(); s.type("jog down 200"); CHECK(!s.loom.moving(), "jogged beater onto rapier"); s.type("jog shed 200"); CHECK(!s.loom.moving(), "jogged shed onto rapier"); }
+  { Sim s; s.wake(); s.type("weave 5"); CHECK(!s.loom.moving() && s.said("Tune"), "wove untuned"); s.type("row"); CHECK(!s.loom.moving(), "row before home"); }
+  { Sim s; s.power = false; s.wake(); s.type("home"); CHECK(!s.loom.moving(), "homed without power"); }
+  { Sim s; s.rapier = 20; s.wake(); s.type("jog down 200"); CHECK(!s.loom.moving(), "jogged beater onto rapier"); s.type("jog shed 200"); CHECK(!s.loom.moving(), "jogged shed onto rapier"); }
   { Sim s; s.ready(); s.type("weave 5"); s.power = false; s.run(); s.power = true; for (int i = 0; i < 5000; i++) s.step(); CHECK(s.quiet() && !s.loom.moving(), "restarted when power came back"); }
-  { Sim s; s.step(); s.type("set rapier_ips nan"); s.type("set beat_down_ms 99999"); s.type("set beat_pct 40x"); CHECK(s.loom.set.rapier_ips == 8 && s.loom.set.beat_down_ms == 700 && s.loom.set.beat_pct == 40, "took a bad setting"); }
+  { Sim s; s.wake(); s.type("set rapier_ips nan"); s.type("set beat_down_ms 99999"); s.type("set beat_pct 40x"); CHECK(s.loom.set.rapier_ips == 8 && s.loom.set.beat_down_ms == 700 && s.loom.set.beat_pct == 40, "took a bad setting"); }
+
+  // The heddle releases must be confirmed after every loss of power, and only with power on
+  { Sim s; for (int i = 0; i < 310; i++) s.step(); for (const char* c : {"home", "row", "jog shed 100", "jog down 100"}) { s.type(c); CHECK(!s.loom.moving(), "%s ran unconfirmed", c); }
+    s.type("latched"); s.type("home"); s.run(); CHECK(s.loom.homed, "confirmed: %s", s.log.c_str());
+    s.power = false; s.step(); s.type("latched"); s.power = true; for (int i = 0; i < 310; i++) s.step();
+    s.type("home"); CHECK(!s.loom.moving(), "kept an old confirmation"); }
+  { Sim s; s.power = false; for (int i = 0; i < 500; i++) s.step(); s.power = true; for (int i = 0; i < 240; i++) { s.step(); s.type("latched"); s.type("home"); s.type("jog wind 50"); CHECK(!s.loom.moving(), "ran %d ms after reset", i); } }
 
   // Faults part way through weaving
   using L = Loom;
@@ -144,7 +155,7 @@ int main() {
   faultCase("shed switch wire", "Shed", [](Sim& s) { s.cut_a = true; }, L::RAPIER_IN);
 
   faultCase("top switch stuck", "did not return", [](Sim& s) { s.top_stuck = true; }, L::BEAT_DOWN);
-  { Sim s; s.beat = 2; s.top_stuck = true; s.step(); s.type("home"); s.run(); CHECK(s.loom.state == L::FAULT, "homed with a stuck top switch"); }
+  { Sim s; s.beat = 2; s.top_stuck = true; s.wake(); s.type("home"); s.run(); CHECK(s.loom.state == L::FAULT, "homed with a stuck top switch"); }
   // Stop, or shield opened, with the beater down: it rises and stays put, or the operator is warned
   for (int soft = 0; soft < 2; soft++) for (int stuck = 0; stuck < 2; stuck++) {
     Sim s; s.ready(); s.type("weave 3"); while (!(s.loom.state == L::BEAT_DOWN && s.beat > 2)) s.step();
@@ -154,12 +165,12 @@ int main() {
     CHECK(s.said(soft ? "BEATER IS STILL DOWN" : "DID NOT RISE") == !!stuck, "warning %d %d: %s", soft, stuck, s.log.c_str());
     s.power = true; for (int i = 0; i < 3000; i++) s.step(); CHECK(s.quiet() && !s.loom.moving(), "moved when the shield closed");
   }
-  { Sim s; s.step(); s.type("jog up 3000"); CHECK(!s.loom.moving(), "jogged up at the top"); s.beat = 2; s.step(); s.type("jog up 3000"); s.run(); CHECK(fabs(s.beat) < 0.1, "jog up overran to %.1f", s.beat); }
+  { Sim s; s.wake(); s.type("jog up 3000"); CHECK(!s.loom.moving(), "jogged up at the top"); s.beat = 2; s.wake(); s.type("jog up 3000"); s.run(); CHECK(fabs(s.beat) < 0.1, "jog up overran to %.1f", s.beat); }
 
   // Stop button and '!' in every moving state, then recovery
   for (int st = L::COUNTDOWN; st <= L::WINDING; st++) for (int soft = 0; soft < 2; soft++) {
     Sim s; bool homing = st >= L::HOME_BEATER && st <= L::HOME_TURN;
-    if (homing) { s.step(); s.beat = 2; s.rapier = 5; s.step(); s.type("home"); } else { s.ready(); s.type("weave 6"); }
+    if (homing) { s.step(); s.beat = 2; s.rapier = 5; s.wake(); s.type("home"); } else { s.ready(); s.type("weave 6"); }
     int n = 0; while (s.loom.moving() && !(s.loom.state == st && ++n > 0)) s.step();
     CHECK(s.loom.state == st, "never reached state %d", st);
     if (soft) s.loom.stopNow(); else s.power = false;
@@ -167,7 +178,8 @@ int main() {
     s.power = true; for (int i = 0; i < 3000; i++) s.step(); CHECK(s.quiet(), "state %d moved again", st);
     s.type("weave 3"); CHECK(!s.loom.moving(), "state %d wove after a fault", st);
     s.type("clear");
-    s.type("home"); s.run(); CHECK(s.loom.homed, "state %d could not home again: %s", st, s.log.c_str());
+    if (!soft) { s.type("home"); CHECK(!s.loom.moving() && s.said("releases latched"), "state %d did not ask about the releases", st); }
+    s.type("latched"); s.type("home"); s.run(); CHECK(s.loom.homed, "state %d could not home again: %s", st, s.log.c_str());
     bool mid = st >= L::SHED_MOVE && st <= L::BEAT_UP;
     if (mid) { s.type("row"); CHECK(!s.loom.moving(), "state %d did not ask about the cloth", st); s.type("next b"); }
     long r = s.loom.rows; s.type("row"); s.run(); CHECK(s.loom.rows == r + 1, "state %d could not weave again: %s", st, s.log.c_str());

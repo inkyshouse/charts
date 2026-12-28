@@ -1,7 +1,7 @@
 // ESP32 controller for the wall loom. Type commands in the Serial Monitor at
 // 115200 baud with line ending "Newline". Type help to list them.
 //
-// The red button and its relay are the emergency stop. This program is not.
+// The stop circuit is the emergency stop. This program is not.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_timer.h>

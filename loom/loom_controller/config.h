@@ -21,10 +21,12 @@ constexpr int PIN_FINGER = 5;      // signal of the 5 V servo that holds the loo
 // its own, so it needs a 10k resistor to 3.3 V.
 constexpr int PIN_WEFT = 34;
 
-// High while the stop relay is letting 24 V reach the motors (divider to 3.3 V).
+// High while both stop contactors are closed. Taken from the clutch's feed, never
+// from the drivers' supply, whose capacitors stay charged after a stop.
 constexpr int PIN_MOTOR_POWER = 13;
 
 // Set to true if a motor turns the wrong way (or swap its two motor wires).
+// Check the shed motor before its cables are on: it must only ever run forward.
 constexpr bool FLIP_WIND = false, FLIP_SHED = false, FLIP_BEAT = false, FLIP_RAPIER = false;
 
 constexpr int PWM_HZ = 18000;

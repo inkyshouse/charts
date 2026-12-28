@@ -12,9 +12,9 @@ Each row is a loop, so it lays **two strands** of yarn.
 It has only been run against a simulated loom. It has never run on a real board
 or a real loom, so follow the tuning order below.
 
-**The red button and its relay are the emergency stop, not this program.** Press
-the button before you put your hands in the loom. The button must cut motor power
-even if the ESP32 is hung or unplugged.
+**The stop circuit is the emergency stop, not this program.** Either red button,
+the open shield or the red release bar must cut motor power even if the ESP32 is
+hung or unplugged. Press a red button before you put your hands in the loom.
 
 Before you build the frame around it, test the rapier on a bench:
 [BENCH_TEST.md](BENCH_TEST.md).
@@ -26,12 +26,19 @@ so to free a trapped hand, use a red button. If the beater stays down for 2 seco
 after a stop, the program warns you.
 
 **The red buttons and the shield don't release the heddle rods.** The shed motor's
-worm gear holds them where they stopped. Never reach in through the gap above the
-shield door while motor power is on. Keep cutters for 3/32 in steel cable within
-reach: cutting that harness's shed cable is meant to free a caught hand.
+worm gear holds them where they stopped.
 
-**One relay is behind every stop.** If its contact welds shut, no stop works and the
-program can't tell. Test both buttons and the shield before every session.
+- **Hand in front of a raised rod:** pull the red release bar above the shield door.
+  It is meant to stop the motors and let both rods fall back toward the wall.
+- **Hand behind a rod, or between a lever and its peg: don't pull the bar.** The rod
+  would press harder. Hit a red button, open the shield and push the rod forward. If
+  it won't move, loosen the warp brake, then cut the warp threads.
+
+Keep shears and cutters for 3/32 in steel cable within reach. The release is
+unproven until it passes the full-load test in the build steps.
+
+**Test all four stops before every session.** Two contactors cut the power, and a
+welded one is meant to block the next reset, but only testing shows that it does.
 
 **The winding crank turns by itself** while the loom weaves. Take its handle off
 before you turn motor power on.
@@ -45,7 +52,7 @@ before you turn motor power on.
 Then open the Serial Monitor at 115200 baud, with line ending "Newline".
 
 The ESP32 keeps running with the stop button pressed, because its 5 V converter
-is fed from before the relay. Nothing moves until you type a command.
+is fed from before the contactors. Nothing moves until you type a command.
 
 ## Wiring it expects
 
@@ -61,9 +68,9 @@ is fed from before the relay. Nothing moves until you type a command.
 | Rapier reach switch | 17 | Pressed by the rapier at the far edge |
 | Yarn sensor | 34 | Closed while the yarn is taut. Needs 10 kΩ to 3.3 V |
 | Finger servo signal | 5 | 5 V supply. It may twitch at power-up |
-| Motor power sense | 13 | From the relay output, divided down to 3.3 V |
-| Both red buttons, shield switch | none | In series with the relay coil, so they work without the program |
-| Beater clutch | none | Fed from the relay output through its own fuse, never from the ESP32 |
+| Motor power sense | 13 | From the clutch's feed after both contactors, before its fuse, cut down to about 3 V. Never from the drivers' supply |
+| Red buttons, shield switch, release bar | none | Two channels to the safety relay, so they work without the program |
+| Beater clutch | none | Fed through its own contacts and fuse, never from the ESP32 |
 
 Pins 16 and 17 are not free on ESP32-WROVER boards. Use a WROOM board.
 
@@ -76,8 +83,8 @@ Four things matter when you mount them:
 - **Leave at least 1.5 in between the parked rapier and the first warp thread.**
   Homing pushes the rapier in 1 in to prove that the parked switch works.
 - **Set both shed switches to trip about 15° before fully open.** The shed motor
-  drives through a freewheel. Past the fully open point, the pull of the warp can
-  spin the disc on and close the shed.
+  drives through a fixed cog, never a freewheel, so its worm gear can hold the disc
+  when the warp pulls it onward. **Never run it backward.**
 - **The stop button doesn't cut the finger servo**, which has its own 5 V supply.
   It moves only during `home`, `row`, `weave`, `bench` and `finger`.
 
@@ -92,6 +99,7 @@ Four things matter when you mount them:
 | `bench 10` | Runs 10 rapier strokes with the finger, and nothing else. **Never with a warp on the loom** |
 | `pause` | Stops after the current row |
 | `status` | Shows the state and which switches are pressed |
+| `latched` | Confirms that both heddle releases are closed. Asked for each time motor power has been off |
 | `clear` | Clears a fault once you've fixed it |
 | `next a`, `next b` | Chooses the shed for the next row |
 | `jog shed 200` | Runs the shed motor for 200 ms. Also `down`, `up`, `wind` |
@@ -107,17 +115,19 @@ No yarn, guards on, shield closed, crank handle off, one hand on a red button.
 
 1. **Switches.** With motor power off, press each switch by hand and type `status`.
    Check that the right name appears. Unplug a switch: it should read as pressed.
-2. **Directions.** Turn motor power on, with the rapier fully out. Type
+2. **Directions.** Do this before the shed cables are on. Turn motor power on, with
+   the rapier fully out. Look at both heddle releases and type `latched`. Then type
    `jog up 100`, `jog down 100`, `jog shed 100`, `jog wind 100` and `jog rapier 1`.
    `down` must lower the beater, and `rapier 1` must go into the shed. If one is
-   wrong, change its `FLIP_` line in `config.h`.
+   wrong, change its `FLIP_` line in `config.h`. The shed motor must turn forward
+   before you fit its cables.
 3. **Beater.** Try `jog down` with more time until the reed reaches the cloth line.
    Set `beat_down_ms` to that. Between tries, `jog up 3000` returns it: it stops by
    itself at the top. Then do these tests, with hands clear. **Don't weave until the
    beater passes all of them:**
    - `jog down` with that time, and press the right red button as it reaches the
-     bottom. The beater must rise by itself. Repeat with the left button, and again
-     by opening the shield.
+     bottom. The beater must rise by itself. Repeat with the left button, by
+     opening the shield, and with the release bar.
    - Close the shield. Nothing may move until you press reset and type a command.
    - Unplug the ESP32 with the beater down, then press a red button. It must rise.
 4. **Winding.** Mark the roller, type `jog wind 2000`, and measure how much of its
@@ -138,7 +148,7 @@ For new cloth, `set wound_in 0`.
 
 The program stops all motors and names the cause if:
 
-- motor power goes off, because of a red button, the open shield or the relay
+- motor power goes off, because of a red button, the shield, the release bar or a contactor
 - the rapier doesn't leave, doesn't reach a switch, or reaches one too early
 - the beater doesn't leave the top or doesn't come back
 - the shed takes too long, turns past B, or changes speed by over 20%

@@ -29,7 +29,7 @@ parts. Changing it later could mean cutting up the frame.
 - A cover or drum around the wheel, so the blade can't spring off it
 - Finger and its servo, with a 5 V supply rated for both the servo and the ESP32
 - ESP32, two snap switches, the yarn sensor, one 10 kΩ resistor
-- Stop button, relay, reset button and fuse, wired as they will be on the loom
+- A stop button, both contactors, the safety relay, reset button and fuses, wired as they will be on the loom
 - A straight board about 6 ft long, clamps, cone of yarn, tension device
 - Tape measure, marker, luggage or kitchen scale, string, and a camera
 
@@ -93,7 +93,7 @@ rating.
 3. Film a crossing from the side. Measure how far the tip droops at full reach, and how
    far it wanders sideways.
 4. During a slow crossing, press the stop button. Everything but the finger must stop,
-   and stay stopped when you reset the relay. Type `clear` before the next run.
+   and stay stopped when you press reset. Type `clear` before the next run.
 5. Rest a weighted cardboard box in the blade's path and run `bench 1`. The program
    can't feel a jam: the motor keeps pushing or skipping until the stroke's time is up
    (about 25 seconds at this speed), then it reports a fault. The push should be weak

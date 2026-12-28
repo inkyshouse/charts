@@ -12,6 +12,10 @@
 // when motor power is lost, and only unwinds the cable on the way up. The cable
 // is on a drum, so unwinding too far would pull the beater down again: every
 // unwinding move is cut off at the top switch and after a set time.
+//
+// The release bar cuts motor power and lets both heddle harnesses go. No switch
+// shows whether they are latched again, so after every loss of power the operator
+// must type "latched" before the shed, beater or weaving will run.
 #pragma once
 #include <math.h>
 #include <stdarg.h>
@@ -20,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+constexpr uint32_t POWER_SETTLE_MS = 300;  // the drivers' capacitors charge through a soft-start resistor
 constexpr uint32_t RAMP_MS = 200;  // DC motor soft start, done by the hardware layer
 
 struct Settings {
@@ -30,7 +35,7 @@ struct Settings {
   float shed_max_ms = 8000;   // longest allowed half turn of the shed disc
   float beat_down_ms = 700;   // how long to pull the beater down
   float beat_max_ms = 4000;   // longest allowed return to the top
-  float wind_ips = 0.28f;     // cloth wound per second on a bare 2 in roller
+  float wind_ips = 0.14f;     // cloth wound per second on a bare 2 in roller
   float rows_per_in = 8;
   float wind_step_in = 0.25f; // wind on each time this much cloth is due
   float cloth_thick = 0.06f;  // in, corrects for the roller getting fatter
@@ -68,7 +73,7 @@ static const SettingInfo SETTINGS[] = {
 };
 
 struct Inputs {
-  bool power;               // stop relay is on
+  bool power;               // both stop contactors are closed
   bool shed_a, shed_b;      // pressed
   bool beater_up;
   bool parked, reached;     // rapier fully out, rapier at the far edge
@@ -81,6 +86,7 @@ enum Motor { SHED, BEAT, WIND };
 struct Hardware {
   // Percent. BEAT: + pulls the beater down, - unwinds the cable so springs can lift it.
   // At 0 the BEAT driver must coast, not brake.
+  // SHED must never be negative: it drives through a fixed cog, so the disc would turn backward.
   virtual void motor(Motor m, float pct) = 0;
   virtual void rapierMove(long steps, float steps_per_s) = 0;  // + is into the shed; ramps itself
   virtual void rapierStop() = 0;                                // stop at once
@@ -109,7 +115,10 @@ class Loom {
 
   void tick(uint32_t now_ms, const Inputs& i) {
     now = now_ms; in = i;
-    if (moving() && !in.power) { halt("Motor power is off: a stop button, the open shield, or the relay."); return; }
+    if (!i.power || !seen) { power_since = now; seen = true; }
+    if (!i.power) latched = false;
+    in.power = i.power && now - power_since >= POWER_SETTLE_MS;
+    if (moving() && !in.power) { halt("Motor power is off: a red button, the shield, the release bar, or a contactor."); return; }
     if (homed && !in.power) { homed = false; }
     if (moving() && in.parked && in.reached) { halt("Parked and reach switches both read pressed. Check for a broken wire."); return; }
 
@@ -240,6 +249,10 @@ class Loom {
     if (is(cmd, "next") && a && (is(a, "a") || is(a, "b"))) {
       next_shed = a[0]; check_cloth = false; sayf("Next row uses shed %c.", next_shed); return;
     }
+    if (is(cmd, "latched")) {
+      if (!in.power) { hw.say(OFF); return; }
+      latched = true; hw.say("Both heddle releases confirmed. This lasts until motor power next goes off."); return;
+    }
     if (state == FAULT) { hw.say("Stopped by a fault. Fix it, then type clear."); return; }
     if (is(cmd, "finger") && a) {
       if (!in.parked) { hw.say("Rapier must be fully out first."); return; }
@@ -269,7 +282,7 @@ class Loom {
       "homing shed", "timing shed", "opening shed", "rapier going in", "rapier going in", "finger catching the loop",
       "rapier coming out", "rapier coming out", "finger letting go", "beating", "beating", "beating", "winding on", "jogging",
       "bench: check the loop", "bench: loop dropped", "FAULT"};
-    sayf("%s | power %s | %s | rows %ld | shed %c, next %c | cloth %.1f in", names[state], in.power ? "on" : "OFF",
+    sayf("%s | power %s, heddles %s | %s | rows %ld | shed %c, next %c | cloth %.1f in", names[state], in.power ? "on" : "OFF", latched ? "confirmed" : "NOT CONFIRMED",
          homed ? "homed" : "not homed", rows, shed_at, next_shed, set.wound_in + due_in);
     sayf("Switches pressed: %s%s%s%s%s| yarn %s", in.shed_a ? "shed-a " : "", in.has_shed_b && in.shed_b ? "shed-b " : "",
          in.beater_up ? "beater-top " : "", in.parked ? "parked " : "", in.reached ? "reach " : "", in.weft ? "taut" : "SLACK OR MISSING");
@@ -278,10 +291,13 @@ class Loom {
 
  private:
   enum Job { DO_HOME, DO_WEAVE, DO_BENCH };
+  static constexpr const char* OFF = "Motor power is off. Close the shield, latch both heddle releases, push the bar up, free both red buttons, then press reset.";
+  static constexpr const char* ASK = "Are both heddle releases latched? Look through the closed shield, then type: latched";
   Hardware& hw;
   Inputs in{};
   Job job = DO_HOME;
-  uint32_t now = 0, t0 = 0;
+  uint32_t now = 0, t0 = 0, power_since = 0;
+  bool latched = false, seen = false;
   float turn_ms = 0, due_in = 0, wind_ms = 0, jog_ms = 0;
   long rows_left = 0, strokes = 0;
   bool watch_beater = false, jog_up = false;
@@ -313,7 +329,8 @@ class Loom {
   }
 
   void start(Job j, long n) {
-    if (!in.power) { hw.say("Motor power is off. Close the shield, release both stop buttons, then press reset."); return; }
+    if (!in.power) { hw.say(OFF); return; }
+    if (j != DO_BENCH && !latched) { hw.say(ASK); return; }
     if (j == DO_WEAVE) {
       if (!homed) { hw.say("Type home first."); return; }
       if (check_cloth) { hw.say("The last row was cut short. Look at the cloth, then type next a or next b."); return; }
@@ -348,7 +365,7 @@ class Loom {
   }
   void testPark() { creep(1, HOME_TEST_OUT); }
 
-  // --- Shed. The motor drives through a freewheel, so it only ever turns forward.
+  // --- Shed. The motor drives through a fixed cog, so the program must only ever turn it forward.
   void turnShed(State s) {
     left_a = left_b = false; hw.motor(SHED, set.shed_pct); enter(s);
   }
@@ -472,7 +489,7 @@ class Loom {
 
   void jog(const char* what, const char* amount) {
     float x = amount ? atof(amount) : 0;
-    if (!in.power) { hw.say("Motor power is off. Close the shield, release both stop buttons, then press reset."); return; }
+    if (!in.power) { hw.say(OFF); return; }
     jog_up = false;
     if (is(what, "rapier")) {
       if (!in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
@@ -486,6 +503,7 @@ class Loom {
     if (!shed && !down && !up && !wind) { hw.say("Jog what? shed, down, up, wind or rapier"); return; }
     if ((shed || down) && !in.parked) { hw.say("Rapier must be fully out first: jog rapier -1"); return; }
     if (shed && !in.beater_up) { hw.say("Beater must be at the top first: jog up 300"); return; }
+    if ((shed || down) && !latched) { hw.say(ASK); return; }
     if (up && in.beater_up) { hw.say("Beater is already at the top."); return; }
     homed = false; jog_rapier = false; jog_ms = x; jog_up = up;
     if (shed) hw.motor(SHED, set.shed_pct);
@@ -512,6 +530,7 @@ class Loom {
   void help() {
     hw.say("!  stop everything now");
     hw.say("home | row | weave N | bench N | pause | status | clear");
+    hw.say("latched   both heddle releases are closed; asked after every power loss");
     hw.say("next a, next b   choose the shed for the next row");
     hw.say("jog shed|down|up|wind MS   jog rapier INCHES");
     hw.say("finger hold | finger off");
